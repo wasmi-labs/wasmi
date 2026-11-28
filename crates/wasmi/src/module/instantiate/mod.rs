@@ -1,7 +1,13 @@
 mod error;
 
 pub use self::error::InstantiationError;
-use super::{ConstExpr, InitDataSegment, Module, element::ElementSegmentKind, export};
+use super::{
+    ConstExpr,
+    InitDataSegment,
+    Module,
+    element::{ElementSegmentItems, ElementSegmentKind},
+    export,
+};
 use crate::{
     AsContext,
     AsContextMut,
@@ -425,20 +431,29 @@ impl Module {
     fn eval_element_items(
         context: impl AsContext,
         builder: &InstanceEntityBuilder,
-        items: &[ConstExpr],
+        items: &ElementSegmentItems,
     ) -> Box<[RawRef]> {
         let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
-        items
-            .iter()
-            .map(|const_expr| {
-                const_expr
-                    .eval(&ctx)
-                    .and_then(|val| val.unwrap_raw_ref(context.as_context()))
-                    .unwrap_or_else(|| {
+        let to_raw_ref =
+            |val: Option<Val>| val.and_then(|val| val.unwrap_raw_ref(context.as_context()));
+        match items {
+            ElementSegmentItems::Funcs(items) => items
+                .iter()
+                .map(|&func| {
+                    to_raw_ref(ctx.get_func(func.into_u32()).map(Val::from)).unwrap_or_else(|| {
+                        panic!("failed initialization of function item: {func:?}")
+                    })
+                })
+                .collect(),
+            ElementSegmentItems::Exprs(items) => items
+                .iter()
+                .map(|const_expr| {
+                    to_raw_ref(const_expr.eval(&ctx)).unwrap_or_else(|| {
                         panic!("failed initialization of constant expression: {const_expr:?}")
                     })
-            })
-            .collect()
+                })
+                .collect(),
+        }
     }
 
     /// Initializes the [`Instance`] tables with the Wasm element segments of the [`Module`].
