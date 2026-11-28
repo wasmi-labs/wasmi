@@ -447,9 +447,9 @@ impl Module {
                 .collect(),
             ElementSegmentItems::Exprs(items) => items
                 .iter()
-                .map(|const_expr| {
-                    to_raw_ref(const_expr.eval(&ctx)).unwrap_or_else(|| {
-                        panic!("failed initialization of constant expression: {const_expr:?}")
+                .map(|expr| {
+                    to_raw_ref(expr.eval(&ctx)).unwrap_or_else(|| {
+                        panic!("failed initialization of constant expression: {expr:?}")
                     })
                 })
                 .collect(),
