@@ -8,13 +8,15 @@ Additionally we have an `Internal` section for changes that are of interest to d
 
 Dates in this file are formattes as `YYYY-MM-DD`.
 
-## Unreleased
+## `2.0.4` - 2026-11-28
 
-### Changed
+### Fixed
 
 - Instantiation now checks that an active element segment fits its table before evaluating its items. [#2129]
   - Thanks to [SRLabs](https://srlabs.de/) for reporting the issue!
 - Element segments of function indices now use 4 bytes per item instead of 24 bytes. [#2130]
+  - This avoids blow-ups of memory usage when instantiating certain WebAssembly modules.
+  - Thanks to [SRLabs](https://srlabs.de/) for reporting the issue!
 
 [#2129]: https://github.com/wasmi-labs/wasmi/pull/2129
 [#2130]: https://github.com/wasmi-labs/wasmi/pull/2130
