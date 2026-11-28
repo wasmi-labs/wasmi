@@ -14,8 +14,10 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 - Instantiation now checks that an active element segment fits its table before evaluating its items. [#2129]
   - Thanks to [SRLabs](https://srlabs.de/) for reporting the issue!
+- Element segments of function indices now use 4 bytes per item instead of 24 bytes. [#2130]
 
 [#2129]: https://github.com/wasmi-labs/wasmi/pull/2129
+[#2130]: https://github.com/wasmi-labs/wasmi/pull/2130
 
 ## `2.0.3` - 2026-11-24
 
