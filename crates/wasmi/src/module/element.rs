@@ -15,6 +15,25 @@ pub struct ElementSegment {
     items: Box<[ConstExpr]>,
 }
 
+/// The items of a Wasm [`ElementSegment`].
+#[derive(Debug)]
+pub enum ElementSegmentItems {
+    /// Function indices, stored compactly.
+    Funcs(Box<[FuncIdx]>),
+    /// Constant expressions.
+    Exprs(Box<[ConstExpr]>),
+}
+
+impl ElementSegmentItems {
+    /// Returns the number of items.
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Funcs(items) => items.len(),
+            Self::Exprs(items) => items.len(),
+        }
+    }
+}
+
 /// The kind of a Wasm [`ElementSegment`].
 #[derive(Debug)]
 pub enum ElementSegmentKind {
