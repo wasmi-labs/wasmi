@@ -1,4 +1,4 @@
-use super::{ConstExpr, TableIdx};
+use super::{ConstExpr, FuncIdx, TableIdx};
 use crate::RefType;
 use alloc::boxed::Box;
 
@@ -12,7 +12,26 @@ pub struct ElementSegment {
     /// The type of elements of the [`ElementSegment`].
     ty: RefType,
     /// The items of the [`ElementSegment`].
-    items: Box<[ConstExpr]>,
+    items: ElementSegmentItems,
+}
+
+/// The items of a Wasm [`ElementSegment`].
+#[derive(Debug)]
+pub enum ElementSegmentItems {
+    /// Function indices, stored compactly.
+    Funcs(Box<[FuncIdx]>),
+    /// Constant expressions.
+    Exprs(Box<[ConstExpr]>),
+}
+
+impl ElementSegmentItems {
+    /// Returns the number of items.
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Funcs(items) => items.len(),
+            Self::Exprs(items) => items.len(),
+        }
+    }
 }
 
 /// The kind of a Wasm [`ElementSegment`].
@@ -77,9 +96,9 @@ impl From<wasmparser::Element<'_>> for ElementSegment {
                     .map(|item| {
                         item.unwrap_or_else(|error| panic!("failed to parse element item: {error}"))
                     })
-                    .map(ConstExpr::new_funcref)
+                    .map(FuncIdx::from)
                     .collect::<Box<[_]>>();
-                (items, RefType::Func)
+                (ElementSegmentItems::Funcs(items), RefType::Func)
             }
             wasmparser::ElementItems::Expressions(ref_ty, items) => {
                 let ty = match ref_ty {
@@ -94,7 +113,7 @@ impl From<wasmparser::Element<'_>> for ElementSegment {
                     })
                     .map(ConstExpr::new)
                     .collect::<Box<[_]>>();
-                (items, ty)
+                (ElementSegmentItems::Exprs(items), ty)
             }
         };
         Self { kind, ty, items }
@@ -113,7 +132,7 @@ impl ElementSegment {
     }
 
     /// Returns the element items of the [`ElementSegment`].
-    pub fn items(&self) -> &[ConstExpr] {
-        &self.items[..]
+    pub fn items(&self) -> &ElementSegmentItems {
+        &self.items
     }
 }
