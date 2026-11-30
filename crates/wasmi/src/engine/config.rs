@@ -43,11 +43,9 @@ pub enum CompilationMode {
     ///
     /// # Note
     ///
-    /// With fuel metering enabled, translating a function consumes fuel from the
-    /// [`Store`](crate::Store) of the first execution that calls it in this [`Engine`](crate::Engine).
-    /// The same call can therefore consume a different amount of fuel, and run out of fuel
-    /// or not, depending on which functions earlier executions already translated.
-    /// Use [`CompilationMode::Eager`] if fuel consumption must not depend on that history.
+    /// With fuel metering, translation fuel is charged to the [`Store`](crate::Store) that first
+    /// calls a function in this [`Engine`](crate::Engine), so a call's fuel usage depends on prior
+    /// executions. Use [`CompilationMode::Eager`] to avoid this.
     #[default]
     LazyTranslation,
     /// The Wasm code is validated and translated lazily on first use.
@@ -56,8 +54,8 @@ pub enum CompilationMode {
     ///
     /// This mode must not be used if the result of Wasm execution
     /// must be deterministic amongst multiple Wasm implementations.
-    /// As with [`CompilationMode::LazyTranslation`], fuel consumption also
-    /// depends on which functions earlier executions already compiled.
+    ///
+    /// Fuel usage depends on prior executions, as with [`CompilationMode::LazyTranslation`].
     Lazy,
 }
 
