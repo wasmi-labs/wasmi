@@ -8,6 +8,23 @@ Additionally we have an `Internal` section for changes that are of interest to d
 
 Dates in this file are formattes as `YYYY-MM-DD`.
 
+## Unreleased
+
+### Fixed
+
+- Evaluating or dropping deeply nested constant expressions no longer overflows the native stack. [#2133]
+  - This is a side effect of the `ConstExpr` redesign below.
+  - Previously, deep `extended-const` expressions aborted the process, even when only dropping their `Module`.
+  - Thanks to [Dickson Wu](https://github.com/DicksonWu654) (SEAL & CertiK) for reporting the issue and proposing a fix!
+
+### Internal
+
+- Redesigned `ConstExpr` as a flat postfix list of operators evaluated by the new `ConstExprEvaluator`. [#2133]
+  - Single-operator expressions, the common case, require no heap allocation.
+  - Evaluation is untyped and reuses its stack across instantiation and across translated functions.
+
+[#2133]: https://github.com/wasmi-labs/wasmi/pull/2133
+
 ## `2.0.4` - 2026-11-28
 
 ### Fixed
