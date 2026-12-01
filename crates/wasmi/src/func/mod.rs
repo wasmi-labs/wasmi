@@ -375,6 +375,10 @@ impl Func {
     /// - Prefer using [`Func::wrap`] over this method if possible since [`Func`] instances
     ///   created using this constructor have runtime overhead for every invocation that
     ///   can be avoided by using [`Func::wrap`].
+    ///
+    /// # Panics
+    ///
+    /// If `ty` contains [`ValType::V128`](crate::ValType::V128) without the `simd` crate feature.
     pub fn new<T>(
         mut ctx: impl AsContextMut<Data = T>,
         ty: FuncType,
