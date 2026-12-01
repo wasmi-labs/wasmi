@@ -11,12 +11,6 @@ use core::fmt;
 #[cfg(feature = "simd")]
 use crate::V128;
 
-/// Types that allow evaluation given an evaluation context.
-pub trait Eval {
-    /// Evaluates `self` given an [`EvalContext`].
-    fn eval(&self, ctx: &dyn EvalContext) -> Option<Val>;
-}
-
 /// A [`ConstExpr`] evaluation context.
 ///
 /// Required for evaluating a [`ConstExpr`].
@@ -95,26 +89,6 @@ impl ConstOp {
     }
 }
 
-
-impl Val {
-    /// Returns the underlying [`ConstVal`] of `self` or `None`.
-    ///
-    /// Returns `None` if `self` is a non-null reference value.
-    fn as_const_or_none(&self) -> Option<ConstVal> {
-        let value = match *self {
-            Self::I32(value) => value.into(),
-            Self::I64(value) => value.into(),
-            Self::F32(value) => value.to_float().into(),
-            Self::F64(value) => value.to_float().into(),
-            #[cfg(feature = "simd")]
-            Self::V128(value) => value.into(),
-            Self::FuncRef(Nullable::Null) => ConstVal::Null(RefType::Func),
-            Self::ExternRef(Nullable::Null) => ConstVal::Null(RefType::Extern),
-            _ => return None,
-        };
-        Some(value)
-    }
-}
 /// The operators of a [`ConstExpr`] in postfix order.
 #[derive(Debug)]
 enum ConstOps {

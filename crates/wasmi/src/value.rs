@@ -7,7 +7,7 @@ use crate::{
     Ref,
     V128,
     ValType,
-    core::{RawRef, RawVal},
+    core::RawVal,
     store::AsStoreId,
 };
 
@@ -76,39 +76,6 @@ impl Val {
             Self::ExternRef(value) => <Nullable<ExternRef>>::unwrap_raw(&value, store)?.into(),
         };
         Some(value)
-    }
-
-    /// Unwraps [`Val`] into its underlying [`RawRef`] if possible.
-    ///
-    /// # Note
-    ///
-    /// - Returns `None` if `self` is not a reference value.
-    /// - Returns `None` if `self` does not originate from `store`.
-    pub(crate) fn unwrap_raw_ref(&self, store: impl AsStoreId) -> Option<RawRef> {
-        let value = match *self {
-            Self::FuncRef(value) => <Nullable<Func>>::unwrap_raw(&value, store)?,
-            Self::ExternRef(value) => <Nullable<ExternRef>>::unwrap_raw(&value, store)?,
-            _ => return None,
-        };
-        Some(value)
-    }
-
-    /// Returns the underlying [`RawVal`] of `self` or `None`.
-    ///
-    /// Returns `None` if `self` is a non-null reference value.
-    pub(crate) fn as_raw_or_none(&self) -> Option<RawVal> {
-        let raw = match *self {
-            Self::I32(value) => value.into(),
-            Self::I64(value) => value.into(),
-            Self::F32(value) => value.into(),
-            Self::F64(value) => value.into(),
-            #[cfg(feature = "simd")]
-            Self::V128(value) => value.into(),
-            Self::FuncRef(Nullable::Null) => RawRef::null().into(),
-            Self::ExternRef(Nullable::Null) => RawRef::null().into(),
-            _ => return None,
-        };
-        Some(raw)
     }
 
     /// Creates new default value of given type.
