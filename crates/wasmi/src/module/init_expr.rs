@@ -182,6 +182,16 @@ impl ConstExpr {
         Self { ops }
     }
 
+    /// Returns `Some(value)` if the [`ConstExpr`] is a constant `value`.
+    ///
+    /// Otherwise returns `None`.
+    pub fn as_const(&self) -> Option<RawVal> {
+        if let ConstOps::One(ConstOp::Const(value)) = self.ops {
+            return Some(value);
+        }
+        None
+    }
+
     /// Returns `Some(index)` if the [`ConstExpr`] is a `funcref(index)`.
     ///
     /// Otherwise returns `None`.
