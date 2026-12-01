@@ -372,6 +372,21 @@ impl Module {
             .unwrap_or_else(|| panic!("failed to evaluate init expr: {init_expr:?}"))
     }
 
+    /// Evaluates the given offset expression of a memory or table with index type `index_ty`.
+    fn eval_index_expr(
+        context: impl AsContext,
+        builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
+        expr: &ConstExpr,
+        index_ty: IndexType,
+    ) -> u64 {
+        let value = Self::eval_init_expr(context, builder, evaluator, expr);
+        match index_ty {
+            IndexType::I32 => u64::from(u32::from(value)),
+            IndexType::I64 => u64::from(value),
+        }
+    }
+
     /// Extracts the Wasm exports from the module and registers them into the [`Instance`].
     fn extract_exports(&self, builder: &mut InstanceEntityBuilder) {
         for (field, idx) in &self.module_header().exports {
