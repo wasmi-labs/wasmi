@@ -519,3 +519,12 @@ fn static_type_check_works() {
         ErrorKind::Func(FuncError::MismatchingResultType)
     );
 }
+
+#[test]
+#[cfg(not(feature = "simd"))]
+#[should_panic(expected = "must enable `simd` crate feature")]
+fn func_new_with_v128_panics_without_simd() {
+    let mut store = test_setup();
+    let ty = FuncType::new([ValType::V128], []);
+    Func::new(&mut store, ty, |_, _, _| Ok(()));
+}

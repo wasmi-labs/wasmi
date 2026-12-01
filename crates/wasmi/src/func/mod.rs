@@ -238,6 +238,14 @@ impl<T> HostFuncTrampolineEntity<T> {
         ty: FuncType,
         func: impl Fn(Caller<'_, T>, &[Val], &mut [Val]) -> Result<(), Error> + Send + Sync + 'static,
     ) -> Self {
+        #[cfg(not(feature = "simd"))]
+        assert!(
+            !ty.params()
+                .iter()
+                .chain(ty.results())
+                .any(|ty| matches!(ty, crate::ValType::V128)),
+            "must enable `simd` crate feature to use `V128` values"
+        );
         // Preprocess parameters and results buffers so that we can reuse those
         // computations within the closure implementation. We put both parameters
         // and results into a single buffer which we can split to minimize the
@@ -367,6 +375,10 @@ impl Func {
     /// - Prefer using [`Func::wrap`] over this method if possible since [`Func`] instances
     ///   created using this constructor have runtime overhead for every invocation that
     ///   can be avoided by using [`Func::wrap`].
+    ///
+    /// # Panics
+    ///
+    /// If `ty` contains [`ValType::V128`](crate::ValType::V128) without the `simd` crate feature.
     pub fn new<T>(
         mut ctx: impl AsContextMut<Data = T>,
         ty: FuncType,

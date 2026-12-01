@@ -19,6 +19,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Translating `global.get` of an immutable global no longer re-evaluates its initializer. [#2134]
   - Previously, translation time grew with the initializer's length times the number of `global.get`s reading it.
   - Only single-operator initializers are inlined now. Toolchains already fold constant initializers.
+- `Func::new` and `Linker::func_new` now panic for function types with `v128` without the `simd` crate feature. [#2137]
+  - Previously, calling such a host function via `Func::call` allowed to write past the end of the value stack in some cases.
+  - Thanks to [tcp-raw](https://github.com/tcp-raw) for reporting the issue!
 
 ### Internal
 
@@ -28,6 +31,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2133]: https://github.com/wasmi-labs/wasmi/pull/2133
 [#2134]: https://github.com/wasmi-labs/wasmi/pull/2134
+[#2137]: https://github.com/wasmi-labs/wasmi/pull/2137
 
 ## `2.0.4` - 2026-11-28
 

@@ -286,6 +286,10 @@ impl<T> Linker<T> {
     /// # Errors
     ///
     /// If there already is a definition under the same name for this [`Linker`].
+    ///
+    /// # Panics
+    ///
+    /// If `ty` contains [`ValType::V128`](crate::ValType::V128) without the `simd` crate feature.
     pub fn func_new(
         &mut self,
         module: &str,
