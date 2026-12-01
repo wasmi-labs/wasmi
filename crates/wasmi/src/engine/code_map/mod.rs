@@ -516,19 +516,16 @@ impl Drop for FuncEntry {
 
 impl fmt::Debug for FuncEntry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let state = unsafe { self.data_mut() };
         match self.state.load(Ordering::Acquire) {
             state::UNINIT => f.debug_struct("FuncEntry::Uninit").finish(),
             state::COMPILING => f.debug_struct("FuncEntry::Compiling").finish(),
             state::FAILED_TO_COMPILE => f.debug_struct("FuncEntry::FailedToCompile").finish(),
             state::COMPILED => f
                 .debug_struct("FuncEntry::Compiled")
-                .field("state", unsafe { &state.compiled })
+                .field("state", &unsafe { self.assume_compiled() })
                 .finish(),
-            state::UNCOMPILED => f
-                .debug_struct("FuncEntry::Uncompiled")
-                .field("state", unsafe { &state.uncompiled })
-                .finish(),
+            // Note: a concurrent compilation may take the uncompiled payload at any time.
+            state::UNCOMPILED => f.debug_struct("FuncEntry::Uncompiled").finish(),
             _ => unreachable!(),
         }
     }
