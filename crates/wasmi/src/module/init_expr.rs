@@ -8,6 +8,7 @@
 
 use super::{FuncIdx, MaybeDebug};
 use crate::{ExternRef, F32, F64, Func, Nullable, RefType, Val, core::wasm};
+use crate::core::{RawRef, RawVal, wasm};
 use alloc::{boxed::Box, vec::Vec};
 use core::{fmt, mem};
 use wasmparser::AbstractHeapType;
@@ -28,23 +29,23 @@ pub trait EvalContext {
     /// Returns the value of the global at `index` within the context `self` if any.
     ///
     /// Returns `None` if `self` cannot find or resolve the global at `index`.
-    fn get_global(&self, index: u32) -> Option<Val>;
+    fn get_global(&self, index: u32) -> Option<RawVal>;
 
-    /// Returns the function at `index` within the context `self` if any.
+    /// Returns the function reference at `index` within the context `self` if any.
     ///
     /// Returns `None` if `self` cannot find or resolve the function at `index`.
-    fn get_func(&self, index: u32) -> Option<Nullable<Func>>;
+    fn get_func(&self, index: u32) -> Option<RawRef>;
 }
 
 /// An empty evaluation context.
 pub struct EmptyEvalContext;
 
 impl EvalContext for EmptyEvalContext {
-    fn get_global(&self, _index: u32) -> Option<Val> {
+    fn get_global(&self, _index: u32) -> Option<RawVal> {
         None
     }
 
-    fn get_func(&self, _index: u32) -> Option<Nullable<Func>> {
+    fn get_func(&self, _index: u32) -> Option<RawRef> {
         None
     }
 }
