@@ -30,7 +30,7 @@ use crate::{
         },
     },
     ir::Op,
-    module::{self, MemoryIdx, TableIdx, WasmiValueType, init_expr::EmptyEvalContext},
+    module::{self, MemoryIdx, TableIdx, WasmiValueType},
 };
 use wasmparser::VisitOperator;
 
@@ -502,7 +502,7 @@ impl<'a> VisitOperator<'a> for FuncTranslator {
         if let (Mutability::Const, Some(init_expr)) = (global_type.mutability(), init_value) {
             // Case: The `global.get` instruction accesses a non-imported immutable global variable
             //       and thus the access can be replaced by the underlying constant value.
-            if let Some(value) = self.evaluator.eval(init_expr, &EmptyEvalContext) {
+            if let Some(value) = init_expr.as_const() {
                 // Case: replace `global.get` with its constant immediate value.
                 self.stack
                     .push_immediate(TypedRawVal::new(content, value))?;

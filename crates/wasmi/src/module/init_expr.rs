@@ -26,19 +26,6 @@ pub trait EvalContext {
     fn get_func(&self, index: u32) -> Option<RawRef>;
 }
 
-/// An empty evaluation context.
-pub struct EmptyEvalContext;
-
-impl EvalContext for EmptyEvalContext {
-    fn get_global(&self, _index: u32) -> Option<RawVal> {
-        None
-    }
-
-    fn get_func(&self, _index: u32) -> Option<RawRef> {
-        None
-    }
-}
-
 /// An operator of a [`ConstExpr`].
 #[derive(Debug, Copy, Clone)]
 enum ConstOp {
@@ -182,6 +169,16 @@ impl ConstExpr {
         Self { ops }
     }
 
+    /// Returns `Some(value)` if the [`ConstExpr`] is a constant `value`.
+    ///
+    /// Otherwise returns `None`.
+    pub fn as_const(&self) -> Option<RawVal> {
+        if let ConstOps::One(ConstOp::Const(value)) = self.ops {
+            return Some(value);
+        }
+        None
+    }
+
     /// Returns `Some(index)` if the [`ConstExpr`] is a `funcref(index)`.
     ///
     /// Otherwise returns `None`.
@@ -203,11 +200,6 @@ pub struct ConstExprEvaluator {
 }
 
 impl ConstExprEvaluator {
-    /// Resets `self` for reuse.
-    pub fn clear(&mut self) {
-        self.stack.clear();
-    }
-
     /// Evaluates `expr` given the [`EvalContext`].
     ///
     /// Returns `None` if `ctx` cannot resolve a `global.get` or `ref.func` operator.
