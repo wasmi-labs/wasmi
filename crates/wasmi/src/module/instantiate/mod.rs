@@ -146,8 +146,6 @@ impl Module {
     ///   variable external value.
     /// - If the externally provided [`Table`], [`Memory`], [`Func`](crate::Func) or
     ///   [`Global`](crate::Global) has a type mismatch with the expected module import type.
-    ///
-    /// [`Func`]: [`crate::Func`]
     fn extract_imports<I>(
         &self,
         store: impl AsContext,

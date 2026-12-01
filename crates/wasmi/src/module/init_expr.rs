@@ -207,9 +207,7 @@ impl ConstExprEvaluator {
     pub fn clear(&mut self) {
         self.stack.clear();
     }
-}
 
-impl ConstExprEvaluator {
     /// Evaluates `expr` given the [`EvalContext`].
     ///
     /// Returns `None` if `ctx` cannot resolve a `global.get` or `ref.func` operator.
