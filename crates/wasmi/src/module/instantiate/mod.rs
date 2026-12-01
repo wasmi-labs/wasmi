@@ -363,11 +363,12 @@ impl Module {
     fn eval_init_expr(
         context: impl AsContext,
         builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
         init_expr: &ConstExpr,
-    ) -> Val {
+    ) -> RawVal {
         let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
-        init_expr
-            .eval(&ctx)
+        evaluator
+            .eval(init_expr, &ctx)
             .unwrap_or_else(|| panic!("failed to evaluate init expr: {init_expr:?}"))
     }
 
