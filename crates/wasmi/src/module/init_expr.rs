@@ -218,3 +218,37 @@ impl ConstExpr {
         None
     }
 }
+
+/// Evaluates [`ConstExpr`]s.
+///
+/// Reuse a [`ConstExprEvaluator`] across evaluations to avoid repeated stack allocations.
+#[derive(Debug, Default)]
+pub struct ConstExprEvaluator {
+    /// The value stack used for evaluation.
+    stack: Vec<RawVal>,
+}
+
+impl ConstExprEvaluator {
+    /// Resets `self` for reuse.
+    pub fn clear(&mut self) {
+        self.stack.clear();
+    }
+}
+
+impl ConstExprEvaluator {
+    /// Evaluates `expr` given the [`EvalContext`].
+    ///
+    /// Returns `None` if `ctx` cannot resolve a `global.get` or `ref.func` operator.
+    pub fn eval(&mut self, expr: &ConstExpr, ctx: &dyn EvalContext) -> Option<RawVal> {
+        self.stack.clear();
+        let ops = match &expr.ops {
+            ConstOps::One(op) => return op.eval(ctx, &mut self.stack),
+            ConstOps::Many(ops) => ops,
+        };
+        for op in ops {
+            let value = op.eval(ctx, &mut self.stack)?;
+            self.stack.push(value);
+        }
+        self.stack.pop()
+    }
+}
