@@ -345,16 +345,13 @@ impl<'a, 'b> InstanceBuilderContext<'a, 'b> {
     }
 }
 impl EvalContext for InstanceBuilderContext<'_, '_> {
-    fn get_global(&self, index: u32) -> Option<Val> {
+    fn get_global(&self, index: u32) -> Option<RawVal> {
         let global = self.builder.get_global(index);
-        let val = self.store.resolve_global(&global).get();
-        let val = Val::from_raw_parts(val.raw(), val.ty(), self.store);
-        Some(val)
+        Some(self.store.resolve_global(&global).get().raw())
     }
 
-    fn get_func(&self, index: u32) -> Option<Nullable<Func>> {
-        let func = self.builder.get_func(index);
-        Some(<Nullable<Func>>::from(func))
+    fn get_func(&self, index: u32) -> Option<RawRef> {
+        self.builder.get_func(index).unwrap_raw(self.store)
     }
 }
 
