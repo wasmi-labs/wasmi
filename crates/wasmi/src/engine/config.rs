@@ -40,6 +40,12 @@ pub enum CompilationMode {
     /// The Wasm code is compiled eagerly to Wasmi bytecode.
     Eager,
     /// The Wasm code is validated eagerly and translated lazily on first use.
+    ///
+    /// # Note
+    ///
+    /// With fuel metering, translation fuel is charged to the [`Store`](crate::Store) that first
+    /// calls a function in this [`Engine`](crate::Engine), so a call's fuel usage depends on prior
+    /// executions. Use [`CompilationMode::Eager`] to avoid this.
     #[default]
     LazyTranslation,
     /// The Wasm code is validated and translated lazily on first use.
@@ -48,6 +54,8 @@ pub enum CompilationMode {
     ///
     /// This mode must not be used if the result of Wasm execution
     /// must be deterministic amongst multiple Wasm implementations.
+    ///
+    /// Fuel usage depends on prior executions, as with [`CompilationMode::LazyTranslation`].
     Lazy,
 }
 
