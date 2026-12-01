@@ -24,7 +24,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 - Redesigned `ConstExpr` as a flat postfix list of operators evaluated by the new `ConstExprEvaluator`. [#2133]
   - Single-operator expressions, the common case, require no heap allocation.
-  - Evaluation is untyped and reuses its stack across instantiation and across translated functions.
+  - Evaluation is untyped and reuses its stack across instantiation.
 
 [#2133]: https://github.com/wasmi-labs/wasmi/pull/2133
 [#2134]: https://github.com/wasmi-labs/wasmi/pull/2134
