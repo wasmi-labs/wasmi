@@ -16,17 +16,13 @@ use crate::{
     Error,
     Extern,
     ExternType,
-    Func,
-    Global,
     Instance,
     InstanceEntity,
     InstanceEntityBuilder,
     Memory,
-    Nullable,
     Ref,
     Table,
-    Val,
-    core::{CoreElementSegment, RawRef},
+    core::{CoreElementSegment, CoreGlobal, IndexType, RawRef, RawVal},
     engine::Inst,
     error::ErrorKind,
     errors::MemoryError,
@@ -34,7 +30,7 @@ use crate::{
     memory::DataSegment,
     module::{
         FuncIdx,
-        init_expr::{Eval, EvalContext},
+        init_expr::{ConstExprEvaluator, EvalContext},
     },
     store::StoreInner,
 };
@@ -80,19 +76,20 @@ impl Module {
         }
         let handle = context.as_context_mut().store.inner.alloc_instance();
         let mut builder = InstanceEntity::build(self);
+        let mut evaluator = ConstExprEvaluator::default();
 
         self.extract_imports(&context, &mut builder, externals)?;
         self.extract_functions(&mut context, &mut builder, handle);
         self.extract_tables(&mut context, &mut builder)?;
         self.extract_memories(&mut context, &mut builder)?;
-        self.extract_globals(&mut context, &mut builder);
+        self.extract_globals(&mut context, &mut builder, &mut evaluator);
         self.extract_exports(&mut builder);
         self.extract_start_fn(&mut builder);
-        self.extract_element_segments(&mut context, &mut builder);
+        self.extract_element_segments(&mut context, &mut builder, &mut evaluator);
         self.extract_data_segments(&mut context, &mut builder);
         self.initialize_instance(&mut context, handle, &mut builder)?;
-        self.initialize_table_elements(&mut context, &builder)?;
-        self.initialize_memory_data(&mut context, &builder)?;
+        self.initialize_table_elements(&mut context, &builder, &mut evaluator)?;
+        self.initialize_memory_data(&mut context, &builder, &mut evaluator)?;
         Self::start(&mut context, builder, handle)?;
         Ok(handle)
     }
@@ -147,10 +144,8 @@ impl Module {
     /// - If the zipped import and given external have mismatching types, e.g. on index `i`
     ///   the module requires a function import but on index `i` the externals provide a global
     ///   variable external value.
-    /// - If the externally provided [`Table`], [`Memory`], [`Func`] or [`Global`] has a type
-    ///   mismatch with the expected module import type.
-    ///
-    /// [`Func`]: [`crate::Func`]
+    /// - If the externally provided [`Table`], [`Memory`], [`Func`](crate::Func) or
+    ///   [`Global`](crate::Global) has a type mismatch with the expected module import type.
     fn extract_imports<I>(
         &self,
         store: impl AsContext,
@@ -321,14 +316,23 @@ impl Module {
 
     /// Extracts the Wasm global variables from the module and stores them into the [`Store`].
     ///
-    /// This also stores [`Global`] references into the [`Instance`] under construction.
+    /// This also stores [`Global`](crate::Global) references into the [`Instance`] under construction.
     ///
     /// [`Store`]: struct.Store.html
-    fn extract_globals(&self, mut context: impl AsContextMut, builder: &mut InstanceEntityBuilder) {
+    fn extract_globals(
+        &self,
+        mut context: impl AsContextMut,
+        builder: &mut InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
+    ) {
         for (global_type, global_init) in self.internal_globals() {
-            let init_value = Self::eval_init_expr(context.as_context_mut(), builder, global_init);
-            let mutability = global_type.mutability();
-            let global = Global::new(context.as_context_mut(), init_value, mutability);
+            let init_value =
+                Self::eval_init_expr(context.as_context_mut(), builder, evaluator, global_init);
+            let global = context
+                .as_context_mut()
+                .store
+                .inner
+                .alloc_global(CoreGlobal::new(init_value, *global_type));
             builder.push_global(global);
         }
     }
@@ -345,16 +349,13 @@ impl<'a, 'b> InstanceBuilderContext<'a, 'b> {
     }
 }
 impl EvalContext for InstanceBuilderContext<'_, '_> {
-    fn get_global(&self, index: u32) -> Option<Val> {
+    fn get_global(&self, index: u32) -> Option<RawVal> {
         let global = self.builder.get_global(index);
-        let val = self.store.resolve_global(&global).get();
-        let val = Val::from_raw_parts(val.raw(), val.ty(), self.store);
-        Some(val)
+        Some(self.store.resolve_global(&global).get().raw())
     }
 
-    fn get_func(&self, index: u32) -> Option<Nullable<Func>> {
-        let func = self.builder.get_func(index);
-        Some(<Nullable<Func>>::from(func))
+    fn get_func(&self, index: u32) -> Option<RawRef> {
+        self.builder.get_func(index).unwrap_raw(self.store)
     }
 }
 
@@ -363,12 +364,28 @@ impl Module {
     fn eval_init_expr(
         context: impl AsContext,
         builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
         init_expr: &ConstExpr,
-    ) -> Val {
+    ) -> RawVal {
         let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
-        init_expr
-            .eval(&ctx)
+        evaluator
+            .eval(init_expr, &ctx)
             .unwrap_or_else(|| panic!("failed to evaluate init expr: {init_expr:?}"))
+    }
+
+    /// Evaluates the given offset expression of a memory or table with index type `index_ty`.
+    fn eval_index_expr(
+        context: impl AsContext,
+        builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
+        expr: &ConstExpr,
+        index_ty: IndexType,
+    ) -> u64 {
+        let value = Self::eval_init_expr(context, builder, evaluator, expr);
+        match index_ty {
+            IndexType::I32 => u64::from(u32::from(value)),
+            IndexType::I64 => u64::from(value),
+        }
     }
 
     /// Extracts the Wasm exports from the module and registers them into the [`Instance`].
@@ -412,12 +429,16 @@ impl Module {
         &self,
         mut context: impl AsContextMut,
         builder: &mut InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
     ) {
         for segment in &self.module_header().element_segments[..] {
             let items: Box<[RawRef]> = match segment.kind() {
-                ElementSegmentKind::Passive => {
-                    Self::eval_element_items(context.as_context(), builder, segment.items())
-                }
+                ElementSegmentKind::Passive => Self::eval_element_items(
+                    context.as_context(),
+                    builder,
+                    evaluator,
+                    segment.items(),
+                ),
                 // Note: active segments are evaluated, applied and dropped by
                 //       `initialize_table_elements` after checking that they fit.
                 ElementSegmentKind::Active(_) | ElementSegmentKind::Declared => Box::from([]),
@@ -431,16 +452,15 @@ impl Module {
     fn eval_element_items(
         context: impl AsContext,
         builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
         items: &ElementSegmentItems,
     ) -> Box<[RawRef]> {
         let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
-        let to_raw_ref =
-            |val: Option<Val>| val.and_then(|val| val.unwrap_raw_ref(context.as_context()));
         match items {
             ElementSegmentItems::Funcs(items) => items
                 .iter()
                 .map(|&func| {
-                    to_raw_ref(ctx.get_func(func.into_u32()).map(Val::from)).unwrap_or_else(|| {
+                    ctx.get_func(func.into_u32()).unwrap_or_else(|| {
                         panic!("failed initialization of function item: {func:?}")
                     })
                 })
@@ -448,9 +468,12 @@ impl Module {
             ElementSegmentItems::Exprs(items) => items
                 .iter()
                 .map(|expr| {
-                    to_raw_ref(expr.eval(&ctx)).unwrap_or_else(|| {
-                        panic!("failed initialization of constant expression: {expr:?}")
-                    })
+                    evaluator
+                        .eval(expr, &ctx)
+                        .map(RawRef::from)
+                        .unwrap_or_else(|| {
+                            panic!("failed initialization of constant expression: {expr:?}")
+                        })
                 })
                 .collect(),
         }
@@ -461,16 +484,18 @@ impl Module {
         &self,
         mut context: impl AsContextMut,
         builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
     ) -> Result<(), Error> {
         for segment in &self.module_header().element_segments[..] {
             if let ElementSegmentKind::Active(active) = segment.kind() {
-                let dst_index =
-                    match Self::eval_init_expr(context.as_context(), builder, active.offset()) {
-                        Val::I32(value) => u64::from(value as u32),
-                        Val::I64(value) => value as u64,
-                        invalid => panic!("dst_index is not a valid index value: {invalid:?}"),
-                    };
                 let table = builder.get_table(active.table_index().into_u32());
+                let dst_index = Self::eval_index_expr(
+                    context.as_context(),
+                    builder,
+                    evaluator,
+                    active.offset(),
+                    table.ty(&context).index_ty(),
+                );
                 // Note: This checks not only that the elements in the element segments properly
                 //       fit into the table at the given offset but also that the element segment
                 //       consists of at least 1 element member.
@@ -485,8 +510,12 @@ impl Module {
                         table_index: dst_index,
                         len: len_items,
                     })?;
-                let items =
-                    Self::eval_element_items(context.as_context(), builder, segment.items());
+                let items = Self::eval_element_items(
+                    context.as_context(),
+                    builder,
+                    evaluator,
+                    segment.items(),
+                );
                 let elem = CoreElementSegment::new(segment.ty(), items);
                 let table = context
                     .as_context_mut()
@@ -521,6 +550,7 @@ impl Module {
         &self,
         mut context: impl AsContextMut,
         builder: &InstanceEntityBuilder,
+        evaluator: &mut ConstExprEvaluator,
     ) -> Result<(), Error> {
         for segment in &self.inner.data_segments {
             match segment {
@@ -530,11 +560,13 @@ impl Module {
                     bytes,
                 } => {
                     let memory = builder.get_memory(memory_index.into_u32());
-                    let offset = match Self::eval_init_expr(context.as_context(), builder, offset) {
-                        Val::I32(value) => u64::from(value as u32),
-                        Val::I64(value) => value as u64,
-                        invalid => panic!("offset is not a valid index value: {invalid:?}"),
-                    };
+                    let offset = Self::eval_index_expr(
+                        context.as_context(),
+                        builder,
+                        evaluator,
+                        offset,
+                        memory.ty(&context).index_ty(),
+                    );
                     let Ok(offset) = usize::try_from(offset) else {
                         return Err(Error::from(MemoryError::OutOfBoundsAccess));
                     };
