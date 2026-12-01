@@ -93,7 +93,14 @@ use crate::{
         SlotSpan,
     },
     limits::LimitsError,
-    module::{FuncIdx, FuncTypeIdx, MemoryIdx, ModuleHeader, WasmiValueType},
+    module::{
+        FuncIdx,
+        FuncTypeIdx,
+        MemoryIdx,
+        ModuleHeader,
+        WasmiValueType,
+        init_expr::ConstExprEvaluator,
+    },
 };
 use alloc::vec::Vec;
 use core::{convert::identity, mem};
@@ -134,6 +141,8 @@ pub struct FuncTranslator {
     instrs: OpEncoder,
     /// Temporary buffer for immediate values.
     immediates: Vec<TypedRawVal>,
+    /// Evaluates initializers of immutable global variables.
+    evaluator: ConstExprEvaluator,
     /// The costs of Wasm operators when fuel metering is enabled.
     operator_cost: OperatorCostStrategy,
 }
@@ -151,6 +160,8 @@ pub struct FuncTranslatorAllocations {
     instrs: OpEncoderAllocations,
     /// Temporary buffer for immediate values.
     immediates: Vec<TypedRawVal>,
+    /// Evaluates initializers of immutable global variables.
+    evaluator: ConstExprEvaluator,
 }
 
 impl Reset for FuncTranslatorAllocations {
@@ -160,6 +171,7 @@ impl Reset for FuncTranslatorAllocations {
         self.layout.reset();
         self.instrs.reset();
         self.immediates.clear();
+        self.evaluator.clear();
     }
 }
 
@@ -229,6 +241,7 @@ impl ReusableAllocations for FuncTranslator {
             layout: self.layout,
             instrs: self.instrs.into_allocations(),
             immediates: self.immediates,
+            evaluator: self.evaluator,
         }
     }
 }
@@ -252,6 +265,7 @@ impl FuncTranslator {
             layout,
             instrs,
             immediates,
+            evaluator,
         } = alloc.into_reset();
         let stack = Stack::new(&engine, stack);
         let instrs = OpEncoder::new(&engine, instrs);
@@ -266,6 +280,7 @@ impl FuncTranslator {
             layout,
             instrs,
             immediates,
+            evaluator,
             operator_cost,
         };
         translator.init_func_params()?;
