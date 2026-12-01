@@ -132,7 +132,8 @@ pub unsafe extern "C" fn wasm_func_new(
     ty: &wasm_functype_t,
     callback: wasm_func_callback_t,
 ) -> Box<wasm_func_t> {
-    unsafe { create_function(store, ty, move |params, results| callback(params, results)) }
+    let callback = move |params, results| callback(params, results);
+    unsafe { create_function(store, ty, callback) }
 }
 
 /// Creates a new [`wasm_func_t`] of type [`wasm_functype_t`] for the [`wasm_store_t`].
