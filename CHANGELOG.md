@@ -16,6 +16,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - This is a side effect of the `ConstExpr` redesign below.
   - Previously, deep `extended-const` expressions aborted the process, even when only dropping their `Module`.
   - Thanks to [Dickson Wu](https://github.com/DicksonWu654) (SEAL & CertiK) for reporting the issue and proposing a fix!
+- Translating `global.get` of an immutable global no longer re-evaluates its initializer. [#2134]
+  - Previously, translation time grew with the initializer's length times the number of `global.get`s reading it.
+  - Only single-operator initializers are inlined now. Toolchains already fold constant initializers.
 
 ### Internal
 
@@ -24,6 +27,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Evaluation is untyped and reuses its stack across instantiation and across translated functions.
 
 [#2133]: https://github.com/wasmi-labs/wasmi/pull/2133
+[#2134]: https://github.com/wasmi-labs/wasmi/pull/2134
 
 ## `2.0.4` - 2026-11-28
 
