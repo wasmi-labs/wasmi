@@ -1,6 +1,7 @@
 mod aliased_copy;
 mod call_hook;
 mod call_host_via_engine;
+mod const_expr;
 mod disallowed_start_fn;
 mod fuel_consumption;
 mod fuel_metering;
