@@ -22,6 +22,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - `Func::new` and `Linker::func_new` now panic for function types with `v128` without the `simd` crate feature. [#2137]
   - Previously, calling such a host function via `Func::call` allowed to write past the end of the value stack in some cases.
   - Thanks to [tcp-raw](https://github.com/tcp-raw) for reporting the issue!
+- Formatting an `Engine` or `Store` via `Debug` no longer races with concurrent lazy compilation. [#2138]
+  - Previously, this caused a data race and use-after-free on a function's uncompiled data.
+  - Thanks to [tcp-raw](https://github.com/tcp-raw) for reporting the issue!
 
 ### Internal
 
@@ -32,6 +35,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2133]: https://github.com/wasmi-labs/wasmi/pull/2133
 [#2134]: https://github.com/wasmi-labs/wasmi/pull/2134
 [#2137]: https://github.com/wasmi-labs/wasmi/pull/2137
+[#2138]: https://github.com/wasmi-labs/wasmi/pull/2138
 
 ## `2.0.4` - 2026-11-28
 
