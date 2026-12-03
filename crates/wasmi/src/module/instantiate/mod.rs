@@ -172,7 +172,7 @@ impl Module {
             match (import.ty(), external) {
                 (ExternType::Func(expected_signature), Extern::Func(func)) => {
                     let actual_signature = &func.ty(&store);
-                    if actual_signature != expected_signature {
+                    if !actual_signature.matches(expected_signature) {
                         return Err(InstantiationError::func_type_mismatch(
                             import_name,
                             expected_signature,
