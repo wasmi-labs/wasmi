@@ -90,11 +90,11 @@ pub extern "C" fn wasm_trap_message(trap: &wasm_trap_t, out: &mut wasm_message_t
 ///
 /// # Note
 ///
-/// This API is unsupported and will panic upon use.
+/// Wasmi does not record stack traces, so this always returns `None`.
 #[cfg_attr(not(feature = "prefix-symbols"), unsafe(no_mangle))]
 #[cfg_attr(feature = "prefix-symbols", wasmi_c_api_macros::prefix_symbol)]
 pub extern "C" fn wasm_trap_origin(_raw: &wasm_trap_t) -> Option<Box<wasm_frame_t<'_>>> {
-    unimplemented!("wasm_trap_origin")
+    None
 }
 
 /// Returns the trace of the [`wasm_trap_t`].
@@ -103,9 +103,9 @@ pub extern "C" fn wasm_trap_origin(_raw: &wasm_trap_t) -> Option<Box<wasm_frame_
 ///
 /// # Note
 ///
-/// This API is unsupported and will panic upon use.
+/// Wasmi does not record stack traces, so the returned trace is always empty.
 #[cfg_attr(not(feature = "prefix-symbols"), unsafe(no_mangle))]
 #[cfg_attr(feature = "prefix-symbols", wasmi_c_api_macros::prefix_symbol)]
-pub extern "C" fn wasm_trap_trace<'a>(_raw: &'a wasm_trap_t, _out: &mut wasm_frame_vec_t<'a>) {
-    unimplemented!("wasm_trap_trace")
+pub extern "C" fn wasm_trap_trace<'a>(_raw: &'a wasm_trap_t, out: &mut wasm_frame_vec_t<'a>) {
+    out.set_buffer(Box::new([]));
 }
