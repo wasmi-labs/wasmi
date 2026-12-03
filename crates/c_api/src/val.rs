@@ -1,7 +1,7 @@
 use crate::{from_valtype, into_valtype, utils, wasm_ref_t, wasm_valkind_t};
 use alloc::boxed::Box;
 use core::{mem::MaybeUninit, ptr};
-use wasmi::{F32, F64, Func, Nullable, Ref, Val, ValType};
+use wasmi::{ExternRef, F32, F64, Func, Nullable, Ref, Val, ValType};
 
 /// A Wasm value.
 ///
@@ -105,9 +105,19 @@ impl From<Val> for wasm_val_t {
                     },
                 },
             },
-            Val::ExternRef(_) => {
-                core::panic!("`wasm_val_t`: creating a `wasm_val_t` from an `externref`")
-            }
+            Val::ExternRef(externref) => Self {
+                kind: from_valtype(&ValType::ExternRef),
+                of: wasm_val_union {
+                    ref_: {
+                        match externref.is_null() {
+                            true => ptr::null_mut(),
+                            false => Box::into_raw(Box::new(wasm_ref_t {
+                                inner: Ref::Extern(externref),
+                            })),
+                        }
+                    },
+                },
+            },
         }
     }
 }
@@ -128,9 +138,10 @@ impl wasm_val_t {
                 true => Val::FuncRef(<Nullable<Func>>::Null),
                 false => Val::from((unsafe { &*self.of.ref_ }).inner),
             },
-            wasm_valkind_t::WASM_EXTERNREF => {
-                core::unreachable!("`wasm_val_t`: cannot contain non-function reference values")
-            }
+            wasm_valkind_t::WASM_EXTERNREF => match unsafe { self.of.ref_ }.is_null() {
+                true => Val::ExternRef(<Nullable<ExternRef>>::Null),
+                false => Val::from((unsafe { &*self.of.ref_ }).inner),
+            },
         }
     }
 }
