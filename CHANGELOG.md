@@ -24,6 +24,14 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2141]: https://github.com/wasmi-labs/wasmi/pull/2141
 [#2142]: https://github.com/wasmi-labs/wasmi/pull/2142
 
+## Unreleased
+
+### Added
+
+- Added `ValType::matches` and `FuncType::matches` to check Wasm subtyping. [#2035]
+
+[#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
+
 ## `2.0.5` - 2026/12/02
 
 ### Fixed
