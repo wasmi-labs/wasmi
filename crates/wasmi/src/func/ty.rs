@@ -54,17 +54,11 @@ impl FuncType {
         self.core.results()
     }
 
-    /// Returns `true` when the [`FuncType`] is a subtype of the `other` [`FuncType`].
+    /// Returns `true` if `self` is a subtype of `other`.
     ///
-    /// # Note
+    /// Implements the Wasm [function type matching] rules.
     ///
-    /// Currently, `.matches` and `==` give the same result because [`ValType`] has no subtyping yet.
-    /// That may change with `function-references`.
-    ///
-    /// The parameter types are checked in the opposite direction
-    /// (contravariantly), while the result types are checked in the same
-    /// direction (covariantly), following the
-    /// WebAssembly [subtyping rules](https://webassembly.github.io/spec/core/valid/types.html#import-subtyping).
+    /// [function type matching]: https://webassembly.github.io/spec/core/valid/matching.html#composite-types
     pub fn matches(&self, other: &Self) -> bool {
         self.core.matches(&other.core)
     }

@@ -54,12 +54,11 @@ impl ValType {
         Some(ty)
     }
 
-    /// Returns `true` when the [`ValType`] is a subtype of the `other` [`ValType`].
+    /// Returns `true` if `self` is a subtype of `other`.
     ///
-    /// # Note
+    /// Implements the Wasm [value type matching] rules.
     ///
-    /// Currently, `.matches` and `==` give the same result because [`ValType`] has no subtyping yet.
-    /// That may change with `function-references`.
+    /// [value type matching]: https://webassembly.github.io/spec/core/valid/matching.html#value-types
     pub fn matches(&self, other: &Self) -> bool {
         self == other
     }
