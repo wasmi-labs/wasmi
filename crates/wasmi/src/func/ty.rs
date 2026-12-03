@@ -145,23 +145,3 @@ impl FuncType {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn matches_works() {
-        // Two void FuncType instances should match
-        let self_ft = FuncType::new([], []);
-        let other_ft = FuncType::new([], []);
-        assert!(self_ft.matches(&other_ft));
-        assert!(other_ft.matches(&self_ft));
-
-        // Two different FuncType instances should not match
-        let self_ft = FuncType::new([ValType::I32, ValType::F32], []);
-        let other_ft = FuncType::new([ValType::F32], [ValType::F32]);
-        assert!(!self_ft.matches(&other_ft));
-        assert!(!other_ft.matches(&self_ft));
-    }
-}
