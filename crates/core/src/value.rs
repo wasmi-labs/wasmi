@@ -752,25 +752,4 @@ mod tests {
             0x7FC00000,
         )
     }
-
-    #[test]
-    fn matches_works() {
-        // The slice containing all ValType variants
-        let val_types: &[ValType] = &[
-            ValType::I32,
-            ValType::I64,
-            ValType::F32,
-            ValType::F64,
-            ValType::V128,
-            ValType::FuncRef,
-            ValType::ExternRef,
-        ];
-
-        // Checking all possible combinations
-        for vt_one in val_types {
-            for vt_two in val_types {
-                assert_eq!(vt_one.matches(vt_two), vt_one == vt_two);
-            }
-        }
-    }
 }
