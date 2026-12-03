@@ -69,6 +69,8 @@ impl CTableType {
 
 /// Creates a new [`wasm_tabletype_t`] with the element `ty` and `limits`.
 ///
+/// Returns `None` if `ty` is not a reference type or if `limits` are invalid.
+///
 /// Wraps [`TableType::new`].
 #[cfg_attr(not(feature = "prefix-symbols"), unsafe(no_mangle))]
 #[cfg_attr(feature = "prefix-symbols", wasmi_c_api_macros::prefix_symbol)]
@@ -76,6 +78,10 @@ pub extern "C" fn wasm_tabletype_new(
     ty: Box<wasm_valtype_t>,
     limits: &wasm_limits_t,
 ) -> Option<Box<wasm_tabletype_t>> {
+    // TODO: remove this check once `TableType::new` returns `Result` like in Wasmtime.
+    if limits.max().is_some_and(|max| limits.min > max) {
+        return None;
+    }
     Some(Box::new(wasm_tabletype_t::new(TableType::new(
         ty.ty.as_ref()?,
         limits.min,
