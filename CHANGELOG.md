@@ -10,6 +10,10 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 ## Unreleased
 
+### Added
+
+- Added `ValType::matches` and `FuncType::matches` to check Wasm subtyping. [#2035]
+
 ### Fixed
 
 - The Wasmi C-API's `wasm_trap_origin` and `wasm_trap_trace` now return no frames. [#2140]
@@ -20,17 +24,10 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Previously, any `externref` passed through `wasm_func_call`, `wasm_global_get` or host functions aborted the process.
   - Thanks to [Dickson Wu](https://github.com/DicksonWu654) (SEAL & CertiK) for reporting the issue and proposing a fix!
 
+[#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
 [#2140]: https://github.com/wasmi-labs/wasmi/pull/2140
 [#2141]: https://github.com/wasmi-labs/wasmi/pull/2141
 [#2142]: https://github.com/wasmi-labs/wasmi/pull/2142
-
-## Unreleased
-
-### Added
-
-- Added `ValType::matches` and `FuncType::matches` to check Wasm subtyping. [#2035]
-
-[#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
 
 ## `2.0.5` - 2026/12/02
 
