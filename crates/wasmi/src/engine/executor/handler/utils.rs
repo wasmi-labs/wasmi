@@ -69,25 +69,20 @@ macro_rules! consume_fuel {
     }};
 }
 
+#[inline(always)]
 pub fn compile_or_get_func_entry(
     store: &mut PrunedStore,
+    resume_ip: Ip,
+    ireg: Ireg,
     func: &FuncEntry,
-) -> Result<(Ip, u16, u16), Error> {
-    let (fuel, features) = store.inner_mut().fuel_and_features();
-    let compiled_func = func.get_or_compile(Some(fuel), features)?;
+) -> Control<(Ip, u16, u16), Break> {
+    let Some(compiled_func) = func.get_compiled() else {
+        return compile_func_entry(store, func, resume_ip, ireg);
+    };
     let ip = Ip::from(compiled_func.ops());
     let len_local_slots = compiled_func.len_local_slots();
     let len_stack_slots = compiled_func.len_stack_slots();
-    Ok((ip, len_local_slots, len_stack_slots))
-}
-
-macro_rules! compile_or_get_func_entry {
-    ($state:expr, $func:expr) => {{
-        match $crate::engine::executor::handler::utils::compile_or_get_func_entry($state, $func) {
-            Ok((ip, len_local_slots, len_stack_slots)) => (ip, len_local_slots, len_stack_slots),
-            Err(error) => done!($state, DoneReason::error(error)),
-        }
-    }};
+    Control::Continue((ip, len_local_slots, len_stack_slots))
 }
 
 macro_rules! trap {
@@ -107,6 +102,47 @@ macro_rules! done {
         });
         return $crate::engine::executor::handler::dispatch::control_break();
     }};
+}
+
+/// Lazily translates the callee `func` of the call operator at `resume_ip`.
+///
+/// If translation runs out of fuel the execution state is rewound to the
+/// call operator so that resumption re-executes it.
+///
+/// # Note
+///
+/// Taking `resume_ip` and `ireg` as parameters keeps them from being live across
+/// the translation in the inlined hot path of the call operator.
+#[cold]
+#[inline(never)]
+fn compile_func_entry(
+    store: &mut PrunedStore,
+    func: &FuncEntry,
+    resume_ip: Ip,
+    ireg: Ireg,
+) -> Control<(Ip, u16, u16), Break> {
+    let (fuel, features) = store.inner_mut().fuel_and_features();
+    let error = match func.get_or_compile(Some(fuel), features) {
+        Ok(compiled_func) => {
+            let ip = Ip::from(compiled_func.ops());
+            let len_local_slots = compiled_func.len_local_slots();
+            let len_stack_slots = compiled_func.len_stack_slots();
+            return Control::Continue((ip, len_local_slots, len_stack_slots));
+        }
+        Err(error) => error,
+    };
+    let reason = match error.kind() {
+        crate::errors::ErrorKind::ResumableOutOfFuel(error) => {
+            let stack = store.stack_mut();
+            stack.sync_ip(resume_ip);
+            // Note: only `ireg` may hold an operand of a call operator, the `call_indirect`
+            //       index, since the translator preserves all other registers before calls.
+            stack.sync_regs(ireg, Freg32::default(), Freg64::default());
+            DoneReason::out_of_fuel(error.required_fuel())
+        }
+        _ => DoneReason::error(error),
+    };
+    done!(store, reason)
 }
 
 pub trait IntoControl {
@@ -848,15 +884,19 @@ pub fn update_instance(
 }
 
 #[inline(always)]
+#[expect(clippy::too_many_arguments)]
 pub fn call_func_entry(
     store: &mut PrunedStore,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_ip: Ip,
     caller_sp: Sp,
     params: BoundedSlotSpan,
     func: &FuncEntry,
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
-    let (callee_ip, len_local_slots, len_stack_slots) = compile_or_get_func_entry!(store, func);
+    let (callee_ip, len_local_slots, len_stack_slots) =
+        compile_or_get_func_entry(store, resume_ip, ireg, func)?;
     let callee_sp = store
         .stack_mut()
         .push_frame(
@@ -875,12 +915,15 @@ pub fn call_func_entry(
 #[inline(always)]
 pub fn return_call_func_entry(
     store: &mut PrunedStore,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_sp: Sp,
     params: BoundedSlotSpan,
     func: &FuncEntry,
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
-    let (callee_ip, len_local_slots, len_stack_slots) = compile_or_get_func_entry!(store, func);
+    let (callee_ip, len_local_slots, len_stack_slots) =
+        compile_or_get_func_entry(store, resume_ip, ireg, func)?;
     let callee_sp = store
         .stack_mut()
         .replace_frame(
@@ -984,6 +1027,8 @@ pub fn return_call_host(
 #[expect(clippy::too_many_arguments)]
 pub fn call_wasm_or_host(
     store: &mut PrunedStore,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_ip: Ip,
     caller_sp: Sp,
     func: Func,
@@ -1020,6 +1065,8 @@ pub fn call_wasm_or_host(
     let callee_instance: Inst = wasm_func.instance();
     let (callee_ip, callee_sp) = call_func_entry(
         store,
+        resume_ip,
+        ireg,
         caller_ip,
         caller_sp,
         params,
@@ -1035,6 +1082,8 @@ pub fn call_wasm_or_host(
 #[expect(clippy::too_many_arguments)]
 pub fn return_call_wasm_or_host(
     store: &mut PrunedStore,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_sp: Sp,
     func: Func,
     func_entity: NonNull<FuncEntity>,
@@ -1061,6 +1110,8 @@ pub fn return_call_wasm_or_host(
     let callee_instance: Inst = wasm_func.instance();
     let (callee_ip, callee_sp) = return_call_func_entry(
         store,
+        resume_ip,
+        ireg,
         caller_sp,
         params,
         wasm_func.func_entry(),
