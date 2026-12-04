@@ -53,6 +53,15 @@ impl ValType {
         };
         Some(ty)
     }
+
+    /// Returns `true` if `self` is a subtype of `other`.
+    ///
+    /// Implements the Wasm [value type matching] rules.
+    ///
+    /// [value type matching]: https://webassembly.github.io/spec/core/valid/matching.html#value-types
+    pub fn matches(&self, other: &Self) -> bool {
+        self == other
+    }
 }
 
 impl From<RefType> for ValType {

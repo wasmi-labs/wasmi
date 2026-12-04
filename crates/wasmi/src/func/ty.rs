@@ -54,6 +54,15 @@ impl FuncType {
         self.core.results()
     }
 
+    /// Returns `true` if `self` is a subtype of `other`.
+    ///
+    /// Implements the Wasm [function type matching] rules.
+    ///
+    /// [function type matching]: https://webassembly.github.io/spec/core/valid/matching.html#composite-types
+    pub fn matches(&self, other: &Self) -> bool {
+        self.core.matches(&other.core)
+    }
+
     /// Returns the number of parameter types of the function type.
     pub(crate) fn len_params(&self) -> u16 {
         self.core.len_params()

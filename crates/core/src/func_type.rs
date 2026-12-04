@@ -293,6 +293,21 @@ impl FuncType {
     pub fn params_results(&self) -> (&[ValType], &[ValType]) {
         self.inner.params_results()
     }
+
+    /// Returns `true` if `self` is a subtype of `other`.
+    ///
+    /// Implements the Wasm [function type matching] rules.
+    ///
+    /// [function type matching]: https://webassembly.github.io/spec/core/valid/matching.html#composite-types
+    pub fn matches(&self, other: &Self) -> bool {
+        let (lhs_params, lhs_results) = self.params_results();
+        let (rhs_params, rhs_results) = other.params_results();
+        lhs_params.len() == rhs_params.len()
+            && lhs_results.len() == rhs_results.len()
+            // params are contravariant, results are covariant
+            && lhs_params.iter().zip(rhs_params).all(|(l, r)| r.matches(l))
+            && lhs_results.iter().zip(rhs_results).all(|(l, r)| l.matches(r))
+    }
 }
 
 #[cfg(test)]
@@ -354,5 +369,44 @@ mod tests {
         assert_eq!(ft.results(), results);
         assert_eq!(ft.params(), ft.params_results().0);
         assert_eq!(ft.results(), ft.params_results().1);
+    }
+
+    #[test]
+    fn matches_works() {
+        // Two void FuncType instances should match
+        let self_ft = FuncType::new([], []).unwrap();
+        let other_ft = FuncType::new([], []).unwrap();
+        assert!(self_ft.matches(&other_ft));
+        assert!(other_ft.matches(&self_ft));
+
+        // Two identical FuncType instances should match
+        let self_ft = FuncType::new([ValType::I32, ValType::F32], [ValType::I32]).unwrap();
+        let other_ft = FuncType::new([ValType::I32, ValType::F32], [ValType::I32]).unwrap();
+        assert!(self_ft.matches(&other_ft));
+        assert!(other_ft.matches(&self_ft));
+
+        // Two FuncType instances differing only in the number of parameters should not match
+        let self_ft = FuncType::new([ValType::I32], [ValType::F32]).unwrap();
+        let other_ft = FuncType::new([ValType::I32, ValType::I32], [ValType::F32]).unwrap();
+        assert!(!self_ft.matches(&other_ft));
+        assert!(!other_ft.matches(&self_ft));
+
+        // Two FuncType instances differing only in the number of results should not match
+        let self_ft = FuncType::new([ValType::I32], [ValType::F32]).unwrap();
+        let other_ft = FuncType::new([ValType::I32], [ValType::F32, ValType::F32]).unwrap();
+        assert!(!self_ft.matches(&other_ft));
+        assert!(!other_ft.matches(&self_ft));
+
+        // Two FuncType instances differing only in parameter types should not match
+        let self_ft = FuncType::new([ValType::I32, ValType::F32], [ValType::I32]).unwrap();
+        let other_ft = FuncType::new([ValType::F32, ValType::I32], [ValType::I32]).unwrap();
+        assert!(!self_ft.matches(&other_ft));
+        assert!(!other_ft.matches(&self_ft));
+
+        // Two FuncType instances differing only in result types should not match
+        let self_ft = FuncType::new([ValType::F32, ValType::I32], [ValType::I32]).unwrap();
+        let other_ft = FuncType::new([ValType::F32, ValType::I32], [ValType::F32]).unwrap();
+        assert!(!self_ft.matches(&other_ft));
+        assert!(!other_ft.matches(&self_ft));
     }
 }
