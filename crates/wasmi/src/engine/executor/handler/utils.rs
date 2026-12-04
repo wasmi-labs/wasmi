@@ -69,35 +69,25 @@ macro_rules! consume_fuel {
     }};
 }
 
+#[inline(always)]
 pub fn compile_or_get_func_entry(
     store: &mut PrunedStore,
+    call_site: CallSite,
     func: &FuncEntry,
-) -> Result<(Ip, u16, u16), Error> {
-    let (fuel, features) = store.inner_mut().fuel_and_features();
-    let compiled_func = func.get_or_compile(Some(fuel), features)?;
+) -> Control<(Ip, u16, u16), Break> {
+    let Some(compiled_func) = func.get_compiled() else {
+        let CallSite {
+            ip,
+            ireg,
+            freg32,
+            freg64,
+        } = call_site;
+        return compile_func_entry(store, func, ip, ireg, freg32, freg64);
+    };
     let ip = Ip::from(compiled_func.ops());
     let len_local_slots = compiled_func.len_local_slots();
     let len_stack_slots = compiled_func.len_stack_slots();
-    Ok((ip, len_local_slots, len_stack_slots))
-}
-
-macro_rules! compile_or_get_func_entry {
-    ($state:expr, $call_site:expr, $func:expr) => {{
-        match $crate::engine::executor::handler::utils::compile_or_get_func_entry($state, $func) {
-            Ok((ip, len_local_slots, len_stack_slots)) => (ip, len_local_slots, len_stack_slots),
-            Err(error) => {
-                let call_site: $crate::engine::executor::handler::utils::CallSite = $call_site;
-                return $crate::engine::executor::handler::utils::compile_func_entry_failed(
-                    $state,
-                    call_site.ip,
-                    call_site.ireg,
-                    call_site.freg32,
-                    call_site.freg64,
-                    error,
-                );
-            }
-        }
-    }};
+    Control::Continue((ip, len_local_slots, len_stack_slots))
 }
 
 macro_rules! trap {
@@ -135,24 +125,36 @@ pub struct CallSite {
     pub freg64: Freg64,
 }
 
-/// Finishes execution after lazily translating the callee of a call operator failed.
+/// Lazily translates the callee `func` of the call operator at `ip`.
 ///
-/// If the error is a resumable out of fuel error the execution state is rewound
-/// to the call operator so that resumption re-executes it.
+/// If translation runs out of fuel the execution state is rewound to the
+/// call operator so that resumption re-executes it.
 ///
 /// # Note
 ///
-/// The [`CallSite`] is passed as scalars so that it is passed in registers.
+/// - Taking the [`CallSite`] as parameters keeps it from being live across
+///   the translation in the inlined hot path of the call operator.
+/// - The [`CallSite`] is passed as scalars so that it is passed in registers.
 #[cold]
 #[inline(never)]
-pub fn compile_func_entry_failed<T>(
+fn compile_func_entry(
     store: &mut PrunedStore,
+    func: &FuncEntry,
     ip: Ip,
     ireg: Ireg,
     freg32: Freg32,
     freg64: Freg64,
-    error: Error,
-) -> Control<T, Break> {
+) -> Control<(Ip, u16, u16), Break> {
+    let (fuel, features) = store.inner_mut().fuel_and_features();
+    let error = match func.get_or_compile(Some(fuel), features) {
+        Ok(compiled_func) => {
+            let ip = Ip::from(compiled_func.ops());
+            let len_local_slots = compiled_func.len_local_slots();
+            let len_stack_slots = compiled_func.len_stack_slots();
+            return Control::Continue((ip, len_local_slots, len_stack_slots));
+        }
+        Err(error) => error,
+    };
     let reason = match error.kind() {
         crate::errors::ErrorKind::ResumableOutOfFuel(error) => {
             let stack = store.stack_mut();
@@ -914,7 +916,7 @@ pub fn call_func_entry(
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
     let (callee_ip, len_local_slots, len_stack_slots) =
-        compile_or_get_func_entry!(store, call_site, func);
+        compile_or_get_func_entry(store, call_site, func)?;
     let callee_sp = store
         .stack_mut()
         .push_frame(
@@ -940,7 +942,7 @@ pub fn return_call_func_entry(
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
     let (callee_ip, len_local_slots, len_stack_slots) =
-        compile_or_get_func_entry!(store, call_site, func);
+        compile_or_get_func_entry(store, call_site, func)?;
     let callee_sp = store
         .stack_mut()
         .replace_frame(

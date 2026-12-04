@@ -631,6 +631,15 @@ impl FuncEntry {
         self.compile(fuel, features)
     }
 
+    /// Returns the [`CompiledFuncRef`] of `self` if it is compiled.
+    #[inline(always)]
+    pub fn get_compiled(&self) -> Option<CompiledFuncRef<'_>> {
+        if self.state.load(Ordering::Acquire) != state::COMPILED {
+            return None;
+        }
+        Some(unsafe { self.assume_compiled() })
+    }
+
     /// Out-of-line slow path of [`FuncEntry::get_or_compile`].
     ///
     /// Drives the compile / wait / fail state machine for an `self` that is not yet compiled.
