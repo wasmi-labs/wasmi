@@ -72,17 +72,12 @@ macro_rules! consume_fuel {
 #[inline(always)]
 pub fn compile_or_get_func_entry(
     store: &mut PrunedStore,
-    call_site: CallSite,
+    resume_ip: Ip,
+    ireg: Ireg,
     func: &FuncEntry,
 ) -> Control<(Ip, u16, u16), Break> {
     let Some(compiled_func) = func.get_compiled() else {
-        let CallSite {
-            ip,
-            ireg,
-            freg32,
-            freg64,
-        } = call_site;
-        return compile_func_entry(store, func, ip, ireg, freg32, freg64);
+        return compile_func_entry(store, func, resume_ip, ireg);
     };
     let ip = Ip::from(compiled_func.ops());
     let len_local_slots = compiled_func.len_local_slots();
@@ -109,41 +104,22 @@ macro_rules! done {
     }};
 }
 
-/// The execution state at a call operator required to resume execution at it.
-///
-/// This is used to rewind to the call operator when lazily translating its
-/// callee runs out of fuel, so that resumption re-executes the call operator.
-#[derive(Debug, Copy, Clone)]
-pub struct CallSite {
-    /// The [`Ip`] of the call operator.
-    pub ip: Ip,
-    /// The integer register at the call operator.
-    pub ireg: Ireg,
-    /// The 32-bit float register at the call operator.
-    pub freg32: Freg32,
-    /// The 64-bit float register at the call operator.
-    pub freg64: Freg64,
-}
-
-/// Lazily translates the callee `func` of the call operator at `ip`.
+/// Lazily translates the callee `func` of the call operator at `resume_ip`.
 ///
 /// If translation runs out of fuel the execution state is rewound to the
 /// call operator so that resumption re-executes it.
 ///
 /// # Note
 ///
-/// - Taking the [`CallSite`] as parameters keeps it from being live across
-///   the translation in the inlined hot path of the call operator.
-/// - The [`CallSite`] is passed as scalars so that it is passed in registers.
+/// Taking `resume_ip` and `ireg` as parameters keeps them from being live across
+/// the translation in the inlined hot path of the call operator.
 #[cold]
 #[inline(never)]
 fn compile_func_entry(
     store: &mut PrunedStore,
     func: &FuncEntry,
-    ip: Ip,
+    resume_ip: Ip,
     ireg: Ireg,
-    freg32: Freg32,
-    freg64: Freg64,
 ) -> Control<(Ip, u16, u16), Break> {
     let (fuel, features) = store.inner_mut().fuel_and_features();
     let error = match func.get_or_compile(Some(fuel), features) {
@@ -158,8 +134,10 @@ fn compile_func_entry(
     let reason = match error.kind() {
         crate::errors::ErrorKind::ResumableOutOfFuel(error) => {
             let stack = store.stack_mut();
-            stack.sync_ip(ip);
-            stack.sync_regs(ireg, freg32, freg64);
+            stack.sync_ip(resume_ip);
+            // Note: only `ireg` may hold an operand of a call operator, the `call_indirect`
+            //       index, since the translator preserves all other registers before calls.
+            stack.sync_regs(ireg, Freg32::default(), Freg64::default());
             DoneReason::out_of_fuel(error.required_fuel())
         }
         _ => DoneReason::error(error),
@@ -906,9 +884,11 @@ pub fn update_instance(
 }
 
 #[inline(always)]
+#[expect(clippy::too_many_arguments)]
 pub fn call_func_entry(
     store: &mut PrunedStore,
-    call_site: CallSite,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_ip: Ip,
     caller_sp: Sp,
     params: BoundedSlotSpan,
@@ -916,7 +896,7 @@ pub fn call_func_entry(
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
     let (callee_ip, len_local_slots, len_stack_slots) =
-        compile_or_get_func_entry(store, call_site, func)?;
+        compile_or_get_func_entry(store, resume_ip, ireg, func)?;
     let callee_sp = store
         .stack_mut()
         .push_frame(
@@ -935,14 +915,15 @@ pub fn call_func_entry(
 #[inline(always)]
 pub fn return_call_func_entry(
     store: &mut PrunedStore,
-    call_site: CallSite,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_sp: Sp,
     params: BoundedSlotSpan,
     func: &FuncEntry,
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
     let (callee_ip, len_local_slots, len_stack_slots) =
-        compile_or_get_func_entry(store, call_site, func)?;
+        compile_or_get_func_entry(store, resume_ip, ireg, func)?;
     let callee_sp = store
         .stack_mut()
         .replace_frame(
@@ -1046,7 +1027,8 @@ pub fn return_call_host(
 #[expect(clippy::too_many_arguments)]
 pub fn call_wasm_or_host(
     store: &mut PrunedStore,
-    call_site: CallSite,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_ip: Ip,
     caller_sp: Sp,
     func: Func,
@@ -1083,7 +1065,8 @@ pub fn call_wasm_or_host(
     let callee_instance: Inst = wasm_func.instance();
     let (callee_ip, callee_sp) = call_func_entry(
         store,
-        call_site,
+        resume_ip,
+        ireg,
         caller_ip,
         caller_sp,
         params,
@@ -1099,7 +1082,8 @@ pub fn call_wasm_or_host(
 #[expect(clippy::too_many_arguments)]
 pub fn return_call_wasm_or_host(
     store: &mut PrunedStore,
-    call_site: CallSite,
+    resume_ip: Ip,
+    ireg: Ireg,
     caller_sp: Sp,
     func: Func,
     func_entity: NonNull<FuncEntity>,
@@ -1126,7 +1110,8 @@ pub fn return_call_wasm_or_host(
     let callee_instance: Inst = wasm_func.instance();
     let (callee_ip, callee_sp) = return_call_func_entry(
         store,
-        call_site,
+        resume_ip,
+        ireg,
         caller_sp,
         params,
         wasm_func.func_entry(),

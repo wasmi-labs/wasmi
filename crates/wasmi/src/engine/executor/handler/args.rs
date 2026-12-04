@@ -13,16 +13,7 @@ use crate::{
         executor::handler::{
             dispatch::{Break, Control},
             state::{self, DoneReason, Freg32, Freg64, Inst, Ip, Ireg, Mem0Len, Mem0Ptr, Sp},
-            utils::{
-                self,
-                CallSite,
-                GetValue,
-                IntoControl as _,
-                LoadEntity,
-                SetValue,
-                get_value,
-                set_value,
-            },
+            utils::{self, GetValue, IntoControl as _, LoadEntity, SetValue, get_value, set_value},
         },
     },
     ir::{self, BoundedSlotSpan, BranchOffset},
@@ -240,35 +231,18 @@ impl Args {
         (self.mem0_ptr, self.mem0_len) = utils::extract_mem0(self.instance);
     }
 
-    /// Returns the [`CallSite`] of the call operator at `op_ip` using `self`.
-    #[inline(always)]
-    fn call_site(&self, op_ip: Ip) -> CallSite {
-        CallSite {
-            ip: op_ip,
-            ireg: self.ireg,
-            freg32: self.freg32,
-            freg64: self.freg64,
-        }
-    }
-
     /// Calls `func` with `params` on `instance` with `state` using `self`.
     #[inline(always)]
     pub fn call_func_entry(
         &mut self,
         store: &mut PrunedStore,
-        op_ip: Ip,
+        resume_ip: Ip,
         func: &FuncEntry,
         params: BoundedSlotSpan,
         instance: Option<Inst>,
     ) -> Control<(), Break> {
         (self.ip, self.sp) = utils::call_func_entry(
-            store,
-            self.call_site(op_ip),
-            self.ip,
-            self.sp,
-            params,
-            func,
-            instance,
+            store, resume_ip, self.ireg, self.ip, self.sp, params, func, instance,
         )?;
         Control::Continue(())
     }
@@ -278,18 +252,13 @@ impl Args {
     pub fn return_call_func_entry(
         &mut self,
         store: &mut PrunedStore,
-        op_ip: Ip,
+        resume_ip: Ip,
         func: &FuncEntry,
         params: BoundedSlotSpan,
         instance: Option<Inst>,
     ) -> Control<(), Break> {
         (self.ip, self.sp) = utils::return_call_func_entry(
-            store,
-            self.call_site(op_ip),
-            self.sp,
-            params,
-            func,
-            instance,
+            store, resume_ip, self.ireg, self.sp, params, func, instance,
         )?;
         Control::Continue(())
     }
@@ -315,7 +284,7 @@ impl Args {
     pub fn call_wasm_or_host_func(
         &mut self,
         store: &mut PrunedStore,
-        op_ip: Ip,
+        resume_ip: Ip,
         func: Func,
         func_entity: NonNull<FuncEntity>,
         params: BoundedSlotSpan,
@@ -328,7 +297,8 @@ impl Args {
             self.instance,
         ) = utils::call_wasm_or_host(
             store,
-            self.call_site(op_ip),
+            resume_ip,
+            self.ireg,
             self.ip,
             self.sp,
             func,
@@ -346,7 +316,7 @@ impl Args {
     pub fn return_call_wasm_or_host_func(
         &mut self,
         store: &mut PrunedStore,
-        op_ip: Ip,
+        resume_ip: Ip,
         func: Func,
         func_entity: NonNull<FuncEntity>,
         params: BoundedSlotSpan,
@@ -359,7 +329,8 @@ impl Args {
             self.instance,
         ) = utils::return_call_wasm_or_host(
             store,
-            self.call_site(op_ip),
+            resume_ip,
+            self.ireg,
             self.sp,
             func,
             func_entity,
