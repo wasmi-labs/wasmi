@@ -24,6 +24,12 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Previously, any `externref` passed through `wasm_func_call`, `wasm_global_get` or host functions aborted the process.
   - Thanks to [Dickson Wu](https://github.com/DicksonWu654) (SEAL & CertiK) for reporting the issue and proposing a fix!
 
+### Internal
+
+- Added `br_i{32,64}[_not]_eq_{s,r}z` ops that branch on zero without decoding an immediate `0`. [#2026]
+  - Used for `br_if` and `if` conditions as well as fused `eqz` and `ne 0` comparisons.
+
+[#2026]: https://github.com/wasmi-labs/wasmi/pull/2026
 [#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
 [#2140]: https://github.com/wasmi-labs/wasmi/pull/2140
 [#2141]: https://github.com/wasmi-labs/wasmi/pull/2141
