@@ -76,8 +76,13 @@ pub fn compile_or_get_func_entry(
     ireg: Ireg,
     func: &FuncEntry,
 ) -> Control<(Ip, u16, u16), Break> {
-    let Some(compiled_func) = func.get_compiled() else {
-        return compile_func_entry(store, func, resume_ip, ireg);
+    let compiled_func = match func.get_compiled() {
+        Some(compiled_func) => compiled_func,
+        None => {
+            compile_func_entry(store, func, resume_ip, ireg)?;
+            // SAFETY: `compile_func_entry` returned `Continue`, so `func` is compiled.
+            unsafe { func.assume_compiled() }
+        }
     };
     let ip = Ip::from(compiled_func.ops());
     let len_local_slots = compiled_func.len_local_slots();
@@ -111,8 +116,11 @@ macro_rules! done {
 ///
 /// # Note
 ///
-/// Taking `resume_ip` and `ireg` as parameters keeps them from being live across
-/// the translation in the inlined hot path of the call operator.
+/// - Taking `resume_ip` and `ireg` as parameters keeps them from being live across
+///   the translation in the inlined hot path of the call operator.
+/// - The result must fit in registers: a result returned through a stack slot
+///   lets the slot's address escape, which prevents the call handlers from
+///   tail-calling the next handler on stable Rust.
 #[cold]
 #[inline(never)]
 fn compile_func_entry(
@@ -120,16 +128,10 @@ fn compile_func_entry(
     func: &FuncEntry,
     resume_ip: Ip,
     ireg: Ireg,
-) -> Control<(Ip, u16, u16), Break> {
+) -> Control<(), Break> {
     let (fuel, features) = store.inner_mut().fuel_and_features();
-    let error = match func.get_or_compile(Some(fuel), features) {
-        Ok(compiled_func) => {
-            let ip = Ip::from(compiled_func.ops());
-            let len_local_slots = compiled_func.len_local_slots();
-            let len_stack_slots = compiled_func.len_stack_slots();
-            return Control::Continue((ip, len_local_slots, len_stack_slots));
-        }
-        Err(error) => error,
+    let Err(error) = func.get_or_compile(Some(fuel), features) else {
+        return Control::Continue(());
     };
     let reason = match error.kind() {
         crate::errors::ErrorKind::ResumableOutOfFuel(error) => {
