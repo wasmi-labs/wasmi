@@ -109,7 +109,9 @@ impl Decoder for &'_ [u8] {
 
 /// Types that can be decoded using a type that implements [`Decoder`].
 pub trait Decode: Sized {
-    /// The number of bytes [`Decode::decode`] reads.
+    /// The fixed number of bytes [`Decode::decode`] reads for any value of `Self`.
+    ///
+    /// Variable-length data, e.g. `br_table` targets, must be decoded separately.
     const ENCODED_SIZE: usize;
 
     /// Decodes `Self` via `decoder`.
