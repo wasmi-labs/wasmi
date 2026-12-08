@@ -111,6 +111,10 @@ impl Decoder for &'_ [u8] {
 pub trait Decode: Sized {
     /// The number of encoded bytes [`Decode::decode`] reads for `Self`.
     ///
+    /// - This is the size of the encoding, not the in-memory size `size_of::<Self>()`.
+    ///   For example, [`Reg`] has an encoded size of 0.
+    /// - The same for all values of `Self`: variable-length data, e.g. `br_table` targets,
+    ///   must be decoded separately.
     const SIZE: usize;
 
     /// Decodes `Self` via `decoder`.
