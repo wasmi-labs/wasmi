@@ -109,17 +109,16 @@ impl Decoder for &'_ [u8] {
 
 /// Types that can be decoded using a type that implements [`Decoder`].
 pub trait Decode: Sized {
-    /// The fixed number of bytes [`Decode::decode`] reads for any value of `Self`.
+    /// The number of encoded bytes [`Decode::decode`] reads for `Self`.
     ///
-    /// Variable-length data, e.g. `br_table` targets, must be decoded separately.
-    const ENCODED_SIZE: usize;
+    const SIZE: usize;
 
     /// Decodes `Self` via `decoder`.
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError>;
 }
 
 impl Decode for BoundedSlotSpan {
-    const ENCODED_SIZE: usize = SlotSpan::ENCODED_SIZE + u16::ENCODED_SIZE;
+    const SIZE: usize = SlotSpan::SIZE + u16::SIZE;
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let span = SlotSpan::decode(decoder)?;
         let len = u16::decode(decoder)?;
@@ -128,7 +127,7 @@ impl Decode for BoundedSlotSpan {
 }
 
 impl<const N: u16> Decode for FixedSlotSpan<N> {
-    const ENCODED_SIZE: usize = SlotSpan::ENCODED_SIZE;
+    const SIZE: usize = SlotSpan::SIZE;
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let span = SlotSpan::decode(decoder)?;
         Self::new(span).map_err(|_| DecodeError::InvalidBitPattern)
@@ -136,7 +135,7 @@ impl<const N: u16> Decode for FixedSlotSpan<N> {
 }
 
 impl Decode for BranchTableTarget {
-    const ENCODED_SIZE: usize = SlotSpan::ENCODED_SIZE + BranchOffset::ENCODED_SIZE;
+    const SIZE: usize = SlotSpan::SIZE + BranchOffset::SIZE;
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let results = SlotSpan::decode(decoder)?;
         let offset = BranchOffset::decode(decoder)?;
@@ -148,7 +147,7 @@ macro_rules! impl_decode_for_primitive {
     ( $($ty:ty),* $(,)? ) => {
         $(
             impl Decode for $ty {
-                const ENCODED_SIZE: usize = mem::size_of::<$ty>();
+                const SIZE: usize = mem::size_of::<$ty>();
                 fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
                     let mut bytes = [0_u8; mem::size_of::<$ty>()];
                     decoder.read_bytes(&mut bytes)?;
@@ -163,7 +162,7 @@ impl_decode_for_primitive!(
 );
 
 impl Decode for RawSlot {
-    const ENCODED_SIZE: usize = mem::size_of::<Self>();
+    const SIZE: usize = mem::size_of::<Self>();
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self(<_ as Decode>::decode(decoder)?))
@@ -171,7 +170,7 @@ impl Decode for RawSlot {
 }
 
 impl Decode for Slot {
-    const ENCODED_SIZE: usize = RawSlot::ENCODED_SIZE;
+    const SIZE: usize = RawSlot::SIZE;
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self(<RawSlot as Decode>::decode(decoder)?))
@@ -182,7 +181,7 @@ macro_rules! impl_decode_using {
     ( $($ty:ty as $as:ty = $e:expr),* $(,)? ) => {
         $(
             impl Decode for $ty {
-                const ENCODED_SIZE: usize = <$as as Decode>::ENCODED_SIZE;
+                const SIZE: usize = <$as as Decode>::SIZE;
                 fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
                     Ok($e(<$as as Decode>::decode(decoder)?))
                 }
@@ -216,7 +215,7 @@ macro_rules! impl_decode_fallible_using {
     ( $($ty:ty as $as:ty = $e:expr),* $(,)? ) => {
         $(
             impl Decode for $ty {
-                const ENCODED_SIZE: usize = <$as as Decode>::ENCODED_SIZE;
+                const SIZE: usize = <$as as Decode>::SIZE;
                 #[inline(always)]
                 fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
                     $e(<$as as Decode>::decode(decoder)?)
@@ -250,7 +249,7 @@ impl_decode_fallible_using! {
 }
 
 impl<const N: usize, T: Decode> Decode for [T; N] {
-    const ENCODED_SIZE: usize = N * T::ENCODED_SIZE;
+    const SIZE: usize = N * T::SIZE;
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let mut array = <MaybeUninit<[T; N]>>::uninit();
@@ -267,7 +266,7 @@ impl<const N: usize, T: Decode> Decode for [T; N] {
 
 #[cfg(feature = "simd")]
 impl<const N: u8> Decode for ImmLaneIdx<N> {
-    const ENCODED_SIZE: usize = u8::ENCODED_SIZE;
+    const SIZE: usize = u8::SIZE;
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let byte = u8::decode(decoder)?;
@@ -277,7 +276,7 @@ impl<const N: u8> Decode for ImmLaneIdx<N> {
 }
 
 impl Decode for Zero {
-    const ENCODED_SIZE: usize = 0;
+    const SIZE: usize = 0;
     #[inline]
     fn decode<D: Decoder>(_decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self::default())
@@ -285,7 +284,7 @@ impl Decode for Zero {
 }
 
 impl<const N: u16> Decode for Local<N> {
-    const ENCODED_SIZE: usize = 0;
+    const SIZE: usize = 0;
     #[inline]
     fn decode<D: Decoder>(_decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self::default())
@@ -293,7 +292,7 @@ impl<const N: u16> Decode for Local<N> {
 }
 
 impl Decode for Table0 {
-    const ENCODED_SIZE: usize = 0;
+    const SIZE: usize = 0;
     #[inline]
     fn decode<D: Decoder>(_decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self::default())
@@ -301,7 +300,7 @@ impl Decode for Table0 {
 }
 
 impl<T> Decode for SlotAndReg<T> {
-    const ENCODED_SIZE: usize = Slot::ENCODED_SIZE + <Reg<T>>::ENCODED_SIZE;
+    const SIZE: usize = Slot::SIZE + <Reg<T>>::SIZE;
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
@@ -314,7 +313,7 @@ impl<T> Decode for SlotAndReg<T> {
 include!(concat!(env!("OUT_DIR"), "/decode.rs"));
 
 impl<T> Decode for Reg<T> {
-    const ENCODED_SIZE: usize = 0;
+    const SIZE: usize = 0;
     #[inline]
     fn decode<D: Decoder>(_decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self::default())
@@ -322,7 +321,7 @@ impl<T> Decode for Reg<T> {
 }
 
 impl Decode for () {
-    const ENCODED_SIZE: usize = 0;
+    const SIZE: usize = 0;
     #[inline]
     fn decode<D: Decoder>(_decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(())
