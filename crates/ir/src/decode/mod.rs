@@ -2,6 +2,13 @@
 
 //! Definitions and utilities to decode encoded byte streams.
 
+/// Sums the [`Decode::SIZE`] of all given types.
+macro_rules! decode_size {
+    ( $first:ty $(, $rest:ty)* $(,)? ) => {
+        <$first as $crate::Decode>::SIZE $( + <$rest as $crate::Decode>::SIZE )*
+    };
+}
+
 mod op;
 
 use self::op::{
@@ -122,7 +129,7 @@ pub trait Decode: Sized {
 }
 
 impl Decode for BoundedSlotSpan {
-    const SIZE: usize = SlotSpan::SIZE + u16::SIZE;
+    const SIZE: usize = decode_size!(SlotSpan, u16);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let span = SlotSpan::decode(decoder)?;
         let len = u16::decode(decoder)?;
@@ -139,7 +146,7 @@ impl<const N: u16> Decode for FixedSlotSpan<N> {
 }
 
 impl Decode for BranchTableTarget {
-    const SIZE: usize = SlotSpan::SIZE + BranchOffset::SIZE;
+    const SIZE: usize = decode_size!(SlotSpan, BranchOffset);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let results = SlotSpan::decode(decoder)?;
         let offset = BranchOffset::decode(decoder)?;
@@ -304,7 +311,7 @@ impl Decode for Table0 {
 }
 
 impl<T> Decode for SlotAndReg<T> {
-    const SIZE: usize = Slot::SIZE + <Reg<T>>::SIZE;
+    const SIZE: usize = decode_size!(Slot, Reg<T>);
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {

@@ -25,7 +25,7 @@ pub struct UnaryOp<Result, Value> {
 }
 
 impl<R: Decode, V: Decode> Decode for UnaryOp<R, V> {
-    const SIZE: usize = R::SIZE + V::SIZE;
+    const SIZE: usize = decode_size!(R, V);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -47,7 +47,7 @@ where
     Lhs: Decode,
     Rhs: Decode,
 {
-    const SIZE: usize = Res::SIZE + Lhs::SIZE + Rhs::SIZE;
+    const SIZE: usize = decode_size!(Res, Lhs, Rhs);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -73,7 +73,7 @@ where
     B: Decode,
     C: Decode,
 {
-    const SIZE: usize = Slot::SIZE + A::SIZE + B::SIZE + C::SIZE;
+    const SIZE: usize = decode_size!(Slot, A, B, C);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -96,7 +96,7 @@ where
     Lhs: Decode,
     Rhs: Decode,
 {
-    const SIZE: usize = BranchOffset::SIZE + Lhs::SIZE + Rhs::SIZE;
+    const SIZE: usize = decode_size!(BranchOffset, Lhs, Rhs);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             offset: Decode::decode(decoder)?,
@@ -118,7 +118,7 @@ where
     Index: Decode,
     Values: Decode,
 {
-    const SIZE: usize = u32::SIZE + Index::SIZE + Values::SIZE;
+    const SIZE: usize = decode_size!(u32, Index, Values);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             len_targets: Decode::decode(decoder)?,
@@ -143,7 +143,7 @@ where
     Tval: Decode,
     Fval: Decode,
 {
-    const SIZE: usize = Res::SIZE + Cond::SIZE + Tval::SIZE + Fval::SIZE;
+    const SIZE: usize = decode_size!(Res, Cond, Tval, Fval);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -167,7 +167,7 @@ where
     Res: Decode,
     Ptr: Decode,
 {
-    const SIZE: usize = Res::SIZE + Ptr::SIZE + Offset::SIZE + MemoryAddr::SIZE;
+    const SIZE: usize = decode_size!(Res, Ptr, Offset, MemoryAddr);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -189,7 +189,7 @@ impl<Res> Decode for LoadAtOp<Res>
 where
     Res: Decode,
 {
-    const SIZE: usize = Res::SIZE + Address::SIZE + MemoryAddr::SIZE;
+    const SIZE: usize = decode_size!(Res, Address, MemoryAddr);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -211,7 +211,7 @@ where
     Res: Decode,
     Ptr: Decode,
 {
-    const SIZE: usize = Res::SIZE + Ptr::SIZE + Offset16::SIZE;
+    const SIZE: usize = decode_size!(Res, Ptr, Offset16);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -230,7 +230,7 @@ pub struct StoreOp<Ptr, Val> {
 }
 
 impl<Ptr: Decode, Val: Decode> Decode for StoreOp<Ptr, Val> {
-    const SIZE: usize = Ptr::SIZE + Offset::SIZE + Val::SIZE + MemoryAddr::SIZE;
+    const SIZE: usize = decode_size!(Ptr, Offset, Val, MemoryAddr);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             ptr: Decode::decode(decoder)?,
@@ -249,7 +249,7 @@ pub struct StoreAtOp<T> {
 }
 
 impl<T: Decode> Decode for StoreAtOp<T> {
-    const SIZE: usize = Address::SIZE + T::SIZE + MemoryAddr::SIZE;
+    const SIZE: usize = decode_size!(Address, T, MemoryAddr);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             address: Decode::decode(decoder)?,
@@ -267,7 +267,7 @@ pub struct StoreOpMem0Offset16<Ptr, Val> {
 }
 
 impl<Ptr: Decode, Val: Decode> Decode for StoreOpMem0Offset16<Ptr, Val> {
-    const SIZE: usize = Ptr::SIZE + Offset16::SIZE + Val::SIZE;
+    const SIZE: usize = decode_size!(Ptr, Offset16, Val);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             ptr: Decode::decode(decoder)?,
@@ -289,7 +289,7 @@ pub struct StoreLaneOp<Ptr, Val, LaneIdx> {
 
 #[cfg(feature = "simd")]
 impl<Ptr: Decode, Val: Decode, LaneIdx: Decode> Decode for StoreLaneOp<Ptr, Val, LaneIdx> {
-    const SIZE: usize = Ptr::SIZE + Offset::SIZE + Val::SIZE + MemoryAddr::SIZE + LaneIdx::SIZE;
+    const SIZE: usize = decode_size!(Ptr, Offset, Val, MemoryAddr, LaneIdx);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             ptr: Decode::decode(decoder)?,
@@ -314,7 +314,7 @@ pub struct StoreLaneOpMem0Offset16<Ptr, Val, LaneIdx> {
 impl<Ptr: Decode, Val: Decode, LaneIdx: Decode> Decode
     for StoreLaneOpMem0Offset16<Ptr, Val, LaneIdx>
 {
-    const SIZE: usize = Ptr::SIZE + Offset16::SIZE + Val::SIZE + LaneIdx::SIZE;
+    const SIZE: usize = decode_size!(Ptr, Offset16, Val, LaneIdx);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             ptr: Decode::decode(decoder)?,
@@ -332,7 +332,7 @@ pub struct GlobalGet<T> {
 }
 
 impl<T: Decode> Decode for GlobalGet<T> {
-    const SIZE: usize = GlobalAddr::SIZE + T::SIZE;
+    const SIZE: usize = decode_size!(GlobalAddr, T);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             global: Decode::decode(decoder)?,
@@ -348,7 +348,7 @@ pub struct GlobalSet<T> {
 }
 
 impl<T: Decode> Decode for GlobalSet<T> {
-    const SIZE: usize = GlobalAddr::SIZE + T::SIZE;
+    const SIZE: usize = decode_size!(GlobalAddr, T);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             global: Decode::decode(decoder)?,
@@ -365,7 +365,7 @@ pub struct TableGet<T> {
 }
 
 impl<T: Decode> Decode for TableGet<T> {
-    const SIZE: usize = <Reg<i64>>::SIZE + T::SIZE + TableAddr::SIZE;
+    const SIZE: usize = decode_size!(Reg<i64>, T, TableAddr);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -383,7 +383,7 @@ pub struct TableSet<I, V> {
 }
 
 impl<I: Decode, V: Decode> Decode for TableSet<I, V> {
-    const SIZE: usize = TableAddr::SIZE + I::SIZE + V::SIZE;
+    const SIZE: usize = decode_size!(TableAddr, I, V);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             table: Decode::decode(decoder)?,
@@ -402,7 +402,7 @@ pub struct CallIndirect<Table, Idx> {
 }
 
 impl<Table: Decode, Idx: Decode> Decode for CallIndirect<Table, Idx> {
-    const SIZE: usize = Table::SIZE + FuncType::SIZE + BoundedSlotSpan::SIZE + Idx::SIZE;
+    const SIZE: usize = decode_size!(Table, FuncType, BoundedSlotSpan, Idx);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             table: Decode::decode(decoder)?,
@@ -423,7 +423,7 @@ pub struct V128ExtractLaneOp<const N: u8, Res> {
 
 #[cfg(feature = "simd")]
 impl<const N: u8, Res: Decode> Decode for V128ExtractLaneOp<N, Res> {
-    const SIZE: usize = Res::SIZE + Slot::SIZE + <ImmLaneIdx<N>>::SIZE;
+    const SIZE: usize = decode_size!(Res, Slot, ImmLaneIdx<N>);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,
@@ -444,7 +444,7 @@ pub struct V128ReplaceLaneOp<V, const N: u8> {
 
 #[cfg(feature = "simd")]
 impl<V: Decode, const N: u8> Decode for V128ReplaceLaneOp<V, N> {
-    const SIZE: usize = Slot::SIZE + Slot::SIZE + V::SIZE + <ImmLaneIdx<N>>::SIZE;
+    const SIZE: usize = decode_size!(Slot, Slot, V, ImmLaneIdx<N>);
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(Self {
             result: Decode::decode(decoder)?,

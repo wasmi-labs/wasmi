@@ -293,13 +293,7 @@ impl<const N: usize> Display for DisplayDecode<&'_ GenericOp<N>> {
                 .map(|ident| (indent.inc_by(3), ident, ": Decode::decode(decoder)?"))
                 .map(DisplayConcat),
         );
-        let encoded_size = DisplaySequence::new(
-            " + ",
-            op.fields
-                .iter()
-                .map(|field| ('<', field.ty, " as Decode>::SIZE"))
-                .map(DisplayConcat),
-        );
+        let decode_size = DisplaySequence::new(", ", op.fields.iter().map(|field| field.ty));
         write!(
             f,
             "\
@@ -307,7 +301,7 @@ impl<const N: usize> Display for DisplayDecode<&'_ GenericOp<N>> {
                         {fields}\n\
             {indent}}}\n\
             {indent}impl Decode for {camel_ident} {{\n\
-            {indent}    const SIZE: usize = {encoded_size};\n\
+            {indent}    const SIZE: usize = decode_size!({decode_size});\n\
             {indent}    #[inline]\n\
             {indent}    fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {{\n\
             {indent}        Ok(Self {{\n\
