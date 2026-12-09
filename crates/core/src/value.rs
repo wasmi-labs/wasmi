@@ -368,7 +368,7 @@ macro_rules! impl_float {
 
             #[inline]
             fn abs(self) -> Self {
-                WasmFloatExt::abs(self)
+                self.abs()
             }
 
             #[inline]
@@ -475,7 +475,7 @@ macro_rules! impl_float {
 
             #[inline]
             fn copysign(lhs: Self, rhs: Self) -> Self {
-                WasmFloatExt::copysign(lhs, rhs)
+                lhs.copysign(rhs)
             }
 
             #[inline]
@@ -498,8 +498,6 @@ impl_float!(f64);
 /// Thus this trait serves as an adapter to import this functionality
 /// via `libm`.
 trait WasmFloatExt {
-    /// Equivalent to the Wasm `{f32,f64}.abs` instructions.
-    fn abs(self) -> Self;
     /// Equivalent to the Wasm `{f32,f64}.ceil` instructions.
     fn ceil(self) -> Self;
     /// Equivalent to the Wasm `{f32,f64}.floor` instructions.
@@ -510,8 +508,6 @@ trait WasmFloatExt {
     fn sqrt(self) -> Self;
     /// Equivalent to the Wasm `{f32,f64}.nearest` instructions.
     fn nearest(self) -> Self;
-    /// Equivalent to the Wasm `{f32,f64}.copysign` instructions.
-    fn copysign(self, other: Self) -> Self;
     /// Fused multiply-add with just 1 rounding error.
     #[cfg(feature = "simd")]
     fn mul_add(self, a: Self, b: Self) -> Self;
@@ -521,11 +517,6 @@ trait WasmFloatExt {
 macro_rules! impl_wasm_float {
     ($ty:ty) => {
         impl WasmFloatExt for $ty {
-            #[inline]
-            fn abs(self) -> Self {
-                <libm::Libm<Self>>::fabs(self)
-            }
-
             #[inline]
             fn ceil(self) -> Self {
                 <libm::Libm<Self>>::ceil(self)
@@ -549,11 +540,6 @@ macro_rules! impl_wasm_float {
             #[inline]
             fn sqrt(self) -> Self {
                 <libm::Libm<Self>>::sqrt(self)
-            }
-
-            #[inline]
-            fn copysign(self, other: Self) -> Self {
-                <libm::Libm<Self>>::copysign(self, other)
             }
 
             #[inline]
@@ -682,11 +668,6 @@ macro_rules! impl_wasm_float {
     ($ty:ty) => {
         impl WasmFloatExt for $ty {
             #[inline]
-            fn abs(self) -> Self {
-                self.abs()
-            }
-
-            #[inline]
             fn ceil(self) -> Self {
                 self.ceil()
             }
@@ -709,11 +690,6 @@ macro_rules! impl_wasm_float {
             #[inline]
             fn sqrt(self) -> Self {
                 self.sqrt()
-            }
-
-            #[inline]
-            fn copysign(self, other: Self) -> Self {
-                self.copysign(other)
             }
 
             #[inline]
