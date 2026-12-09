@@ -34,11 +34,8 @@ impl<'a, T> Caller<'a, T> {
     ///
     /// [`Instance`]: crate::Instance
     pub fn get_export(&self, name: &str) -> Option<Extern> {
-        let Some(instance) = &self.instance else {
-            return None;
-        };
-        let instance = unsafe { instance.as_ptr().as_ref() };
-        instance.get_export(name)
+        let instance = self.instance?;
+        get_export_of(instance, name)
     }
 
     /// Returns a shared reference to the user provided host data.
@@ -77,6 +74,21 @@ impl<'a, T> Caller<'a, T> {
     pub fn set_fuel(&mut self, fuel: u64) -> Result<(), Error> {
         self.ctx.store.set_fuel(fuel)
     }
+}
+
+/// Returns the export of `instance` named `name` if any.
+///
+/// Not inlined on x86 so that downstream crates never compile the [`Inst`] decode:
+/// at `opt-level = 0` LLVM's FastISel miscompiles it (#2061).
+///
+/// TODO: always inline once Wasmi's MSRV ships the fix for
+/// <https://github.com/llvm/llvm-project/issues/242844>.
+#[cfg_attr(any(target_arch = "x86", target_arch = "x86_64"), inline(never))]
+#[cfg_attr(not(any(target_arch = "x86", target_arch = "x86_64")), inline(always))]
+fn get_export_of(instance: Inst, name: &str) -> Option<Extern> {
+    // Safety: an `Inst` held by a `Caller` refers to a live instance of the caller's store.
+    let instance = unsafe { instance.as_ptr().as_ref() };
+    instance.get_export(name)
 }
 
 impl<T> AsContext for Caller<'_, T> {
