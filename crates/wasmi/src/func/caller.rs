@@ -76,28 +76,14 @@ impl<'a, T> Caller<'a, T> {
     }
 }
 
-/// Returns the export of `instance` under `name` if any.
+/// Returns the export of `instance` named `name` if any.
 ///
-/// # Note
+/// Not inlined on x86 so that downstream crates never compile the [`Inst`] decode:
+/// at `opt-level = 0` LLVM's FastISel miscompiles it (#2061).
 ///
-/// This is deliberately neither generic nor inlinable so that it is always compiled as part of
-/// Wasmi, never inside the generic [`Caller::get_export`] that a downstream crate instantiates.
-///
-/// On `x86_64` the [`Inst`] is an `f64` and is turned back into a pointer here. LLVM's FastISel,
-/// which handles code built at `opt-level = 0`, folds that `f64`-to-pointer cast into the load
-/// address and ends up using an XMM register as the base register. The emitted load then reads
-/// through whatever general purpose register shares the XMM register's number. This crashed
-/// embedders built at `opt-level = 0` against an optimized Wasmi.
-///
-/// See <https://github.com/wasmi-labs/wasmi/issues/2061>.
-///
-/// TODO: remove this workaround, inline `get_export_of` into [`Caller::get_export`] again and drop
-/// the `#[inline(never)]`. LLVM's FastISel at `opt-level = 0` folds the `f64` to integer to pointer
-/// cast into the load address and uses the XMM register as the base register. This is a compiler
-/// bug, see <https://github.com/rust-lang/rust/issues/165994> and
-/// <https://github.com/llvm/llvm-project/issues/242844>. The workaround can go once a Rust release
-/// that Wasmi's MSRV covers ships an LLVM with the fix.
 #[inline(never)]
+/// TODO: always inline once Wasmi's MSRV ships the fix for
+/// <https://github.com/llvm/llvm-project/issues/242844>.
 fn get_export_of(instance: Inst, name: &str) -> Option<Extern> {
     // Safety: an `Inst` held by a `Caller` refers to a live instance of the caller's store.
     let instance = unsafe { instance.as_ptr().as_ref() };
