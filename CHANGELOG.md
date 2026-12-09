@@ -28,12 +28,14 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 - Added `br_i{32,64}[_not]_eq_{s,r}z` ops that branch on zero without decoding an immediate `0`. [#2026]
   - Used for `br_if` and `if` conditions as well as fused `eqz` and `ne 0` comparisons.
+- `no_std` builds now use `core`'s `f32`/`f64` `abs` and `copysign` instead of `libm`. [#2148]
 
 [#2026]: https://github.com/wasmi-labs/wasmi/pull/2026
 [#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
 [#2140]: https://github.com/wasmi-labs/wasmi/pull/2140
 [#2141]: https://github.com/wasmi-labs/wasmi/pull/2141
 [#2142]: https://github.com/wasmi-labs/wasmi/pull/2142
+[#2148]: https://github.com/wasmi-labs/wasmi/pull/2148
 
 ## `2.0.5` - 2026/12/02
 
