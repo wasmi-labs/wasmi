@@ -81,9 +81,10 @@ impl<'a, T> Caller<'a, T> {
 /// Not inlined on x86 so that downstream crates never compile the [`Inst`] decode:
 /// at `opt-level = 0` LLVM's FastISel miscompiles it (#2061).
 ///
-#[inline(never)]
 /// TODO: always inline once Wasmi's MSRV ships the fix for
 /// <https://github.com/llvm/llvm-project/issues/242844>.
+#[cfg_attr(any(target_arch = "x86", target_arch = "x86_64"), inline(never))]
+#[cfg_attr(not(any(target_arch = "x86", target_arch = "x86_64")), inline(always))]
 fn get_export_of(instance: Inst, name: &str) -> Option<Extern> {
     // Safety: an `Inst` held by a `Caller` refers to a live instance of the caller's store.
     let instance = unsafe { instance.as_ptr().as_ref() };
