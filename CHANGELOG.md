@@ -16,6 +16,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 ### Fixed
 
+- Fixed a crash in `Caller::get_export` on x86 when Wasmi is optimized but the embedder is built at `opt-level = 0`. [#2102]
+  - Caused by an LLVM FastISel miscompilation, see [llvm/llvm-project#242844](https://github.com/llvm/llvm-project/issues/242844).
 - The Wasmi C-API's `wasm_trap_origin` and `wasm_trap_trace` now return no frames. [#2140]
   - Previously, they aborted the process since Wasmi does not record stack traces.
 - The Wasmi C-API's `wasm_memorytype_new` and `wasm_tabletype_new` now return `NULL` for invalid limits. [#2141]
@@ -34,6 +36,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2026]: https://github.com/wasmi-labs/wasmi/pull/2026
 [#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
+[#2102]: https://github.com/wasmi-labs/wasmi/pull/2102
 [#2140]: https://github.com/wasmi-labs/wasmi/pull/2140
 [#2141]: https://github.com/wasmi-labs/wasmi/pull/2141
 [#2142]: https://github.com/wasmi-labs/wasmi/pull/2142
