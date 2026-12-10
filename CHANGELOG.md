@@ -28,6 +28,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Resumable calls are now resumable when lazily compiling a called function runs out of fuel. [#2155]
   - Previously, they returned an error instead of `ResumableCall::OutOfFuel`.
   - Non-resumable calls now trap with `TrapCode::OutOfFuel` in this case, as on any other out of fuel.
+  - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for their work on and design of previous solutions! [#2055]
 
 ### Internal
 
