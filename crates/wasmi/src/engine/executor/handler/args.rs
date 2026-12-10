@@ -243,8 +243,23 @@ impl Args {
     }
 
     /// Calls `func` with `params` on `instance` with `state` using `self`.
+    ///
+    /// The [`Ip`] of `self` must point right behind the call operator `T`.
     #[inline(always)]
-    pub fn call_func_entry(
+    pub fn call_func_entry<T: ir::Decode>(
+        &mut self,
+        store: &mut PrunedStore,
+        func: &FuncEntry,
+        params: BoundedSlotSpan,
+        instance: Option<Inst>,
+    ) -> Control<(), Break> {
+        let control = self.call_func_entry_impl(store, func, params, instance);
+        self.rewind_call::<T>(store, control)
+    }
+
+    /// Implements [`Args::call_func_entry`] without rewinding upon [`Break::RewindCall`].
+    #[inline(always)]
+    fn call_func_entry_impl(
         &mut self,
         store: &mut PrunedStore,
         func: &FuncEntry,
@@ -257,8 +272,23 @@ impl Args {
     }
 
     /// Tail-calls `func` with `params` on `instance` with `state` using `self`.
+    ///
+    /// The [`Ip`] of `self` must point right behind the call operator `T`.
     #[inline(always)]
-    pub fn return_call_func_entry(
+    pub fn return_call_func_entry<T: ir::Decode>(
+        &mut self,
+        store: &mut PrunedStore,
+        func: &FuncEntry,
+        params: BoundedSlotSpan,
+        instance: Option<Inst>,
+    ) -> Control<(), Break> {
+        let control = self.return_call_func_entry_impl(store, func, params, instance);
+        self.rewind_call::<T>(store, control)
+    }
+
+    /// Implements [`Args::return_call_func_entry`] without rewinding upon [`Break::RewindCall`].
+    #[inline(always)]
+    fn return_call_func_entry_impl(
         &mut self,
         store: &mut PrunedStore,
         func: &FuncEntry,
@@ -286,8 +316,25 @@ impl Args {
     }
 
     /// Calls `func` with `params` with `state` using `self`.
+    ///
+    /// The [`Ip`] of `self` must point right behind the call operator `T`.
+    #[inline(always)]
+    pub fn call_wasm_or_host_func<T: ir::Decode>(
+        &mut self,
+        store: &mut PrunedStore,
+        func: Func,
+        func_entity: NonNull<FuncEntity>,
+        params: BoundedSlotSpan,
+    ) -> Control<(), Break> {
+        let control = self.call_wasm_or_host_func_impl(store, func, func_entity, params);
+        self.rewind_call::<T>(store, control)
+    }
+
+    /// Implements [`Args::call_wasm_or_host_func`] without rewinding upon [`Break::RewindCall`].
+    ///
+    /// Not generic over `T`, so all call handlers share a single outlined copy.
     #[inline]
-    pub fn call_wasm_or_host_func(
+    fn call_wasm_or_host_func_impl(
         &mut self,
         store: &mut PrunedStore,
         func: Func,
@@ -315,8 +362,25 @@ impl Args {
     }
 
     /// Tail-calls `func` with `params` with `state` using `self`.
+    ///
+    /// The [`Ip`] of `self` must point right behind the call operator `T`.
+    #[inline(always)]
+    pub fn return_call_wasm_or_host_func<T: ir::Decode>(
+        &mut self,
+        store: &mut PrunedStore,
+        func: Func,
+        func_entity: NonNull<FuncEntity>,
+        params: BoundedSlotSpan,
+    ) -> Control<(), Break> {
+        let control = self.return_call_wasm_or_host_func_impl(store, func, func_entity, params);
+        self.rewind_call::<T>(store, control)
+    }
+
+    /// Implements [`Args::return_call_wasm_or_host_func`] without rewinding upon [`Break::RewindCall`].
+    ///
+    /// Not generic over `T`, so all tail-call handlers share a single outlined copy.
     #[inline]
-    pub fn return_call_wasm_or_host_func(
+    fn return_call_wasm_or_host_func_impl(
         &mut self,
         store: &mut PrunedStore,
         func: Func,
@@ -340,6 +404,22 @@ impl Args {
             self.instance,
         )?;
         Control::Continue(())
+    }
+
+    /// Rewinds the synced [`Ip`] to the start of the call operator `T` upon [`Break::RewindCall`].
+    ///
+    /// The [`Ip`] of `self` must point right behind `T`.
+    #[inline(always)]
+    fn rewind_call<T: ir::Decode>(
+        &self,
+        store: &mut PrunedStore,
+        control: Control<(), Break>,
+    ) -> Control<(), Break> {
+        if let Control::Break(Break::RewindCall) = control {
+            utils::rewind_call(store, self.ip, self.ireg, const { op_stride::<T>() });
+            return Control::Break(Break::WithReason);
+        }
+        control
     }
 
     /// Pops the top-most frame from the call stack.

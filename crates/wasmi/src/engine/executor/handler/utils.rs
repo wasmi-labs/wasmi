@@ -85,7 +85,7 @@ macro_rules! compile_or_get_func_entry {
     ($state:expr, $func:expr) => {{
         match $crate::engine::executor::handler::utils::compile_or_get_func_entry($state, $func) {
             Ok((ip, len_local_slots, len_stack_slots)) => (ip, len_local_slots, len_stack_slots),
-            Err(error) => done!($state, DoneReason::error(error)),
+            Err(error) => return Control::Break(compile_func_entry_failed($state, error)),
         }
     }};
 }
@@ -107,6 +107,37 @@ macro_rules! done {
         });
         return $crate::engine::executor::handler::dispatch::control_break();
     }};
+}
+
+/// Halts execution because compiling the callee of a call failed with `error`.
+///
+/// Running out of fuel returns [`Break::RewindCall`], so that resumption re-executes the call.
+#[cold]
+#[inline(never)]
+fn compile_func_entry_failed(store: &mut PrunedStore, error: Error) -> Break {
+    let (reason, control) = match error.kind() {
+        crate::errors::ErrorKind::ResumableOutOfFuel(error) => (
+            DoneReason::out_of_fuel(error.required_fuel()),
+            Break::RewindCall,
+        ),
+        _ => (DoneReason::error(error), Break::WithReason),
+    };
+    store.inner_mut().exec_mut().done_with(move || reason);
+    control
+}
+
+/// Syncs `ireg` and the [`Ip`] of the call operator that ends at `ip` and has `stride` bytes.
+///
+/// Only `ireg` may hold an operand of a call operator, the `call_indirect` index,
+/// since the translator preserves all other registers before calls.
+#[cold]
+#[inline(never)]
+pub fn rewind_call(store: &mut PrunedStore, ip: Ip, ireg: Ireg, stride: usize) {
+    // SAFETY: `ip` points `stride` bytes past the start of the call operator.
+    let ip = unsafe { ip.offset(-(stride as isize)) };
+    let stack = store.stack_mut();
+    stack.sync_ip(ip);
+    stack.sync_regs(ireg, Freg32::default(), Freg64::default());
 }
 
 pub trait IntoControl {

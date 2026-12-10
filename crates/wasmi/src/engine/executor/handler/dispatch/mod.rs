@@ -112,6 +112,8 @@ macro_rules! define_break {
             $( $name = TrapCode::$name as _, )*
             /// Signals that there must be a reason stored externally supplying the caller with more information.
             WithReason,
+            /// Like [`Break::WithReason`] but the call operator must rewind the synced [`Ip`] to its start.
+            RewindCall,
         }
 
         impl From<TrapCode> for Break {
@@ -128,7 +130,7 @@ macro_rules! define_break {
             pub fn trap_code(self) -> Option<TrapCode> {
                 let trap_code = match self {
                     $( Self::$name => TrapCode::$name, )*
-                    Self::WithReason => return None,
+                    Self::WithReason | Self::RewindCall => return None,
                 };
                 Some(trap_code)
             }
