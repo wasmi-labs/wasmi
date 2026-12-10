@@ -21,6 +21,18 @@ use crate::{
 };
 use core::ptr::NonNull;
 
+/// Extension trait providing the encoded size of a Wasmi IR operator.
+pub trait OpStride: ir::Decode {
+    /// The number of bytes [`Args::decode_op::<Self>`](Args::decode_op) advances the [`Ip`].
+    ///
+    /// Excludes trailing data, e.g. `br_table` targets.
+    const STRIDE: usize = match cfg!(feature = "indirect-dispatch") {
+        true => <ir::OpCode as ir::Decode>::SIZE + Self::SIZE,
+        false => (<usize as ir::Decode>::SIZE + Self::SIZE).next_multiple_of(align_of::<usize>()),
+    };
+}
+impl<T: ir::Decode> OpStride for T {}
+
 /// Utility type to store the arguments of an execution handler and provide a clean API.
 #[derive(Debug, Copy, Clone)]
 pub struct Args {
@@ -85,14 +97,14 @@ impl Args {
 
     /// Decodes and returns an [`Op`] of type `T` using `self`.
     ///
-    /// Aligns `self.ip` to [`Op`] bounds if `indirect-dispatch` is disabled.
+    /// Advances `self.ip` by [`OpStride::STRIDE`] of `T`.
     ///
     /// [`Op`]: crate::ir::Op
     #[inline]
     pub unsafe fn decode_op<T: ir::Decode>(&mut self) -> T {
         let old_ip = self.ip;
         let op = unsafe { self.decode::<T>() };
-        self.ip = self.ip.align_relative_to(old_ip);
+        self.ip = old_ip.add_via_int(T::STRIDE);
         op
     }
 

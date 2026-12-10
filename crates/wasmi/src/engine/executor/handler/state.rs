@@ -516,18 +516,16 @@ impl Ip {
         Self { value }
     }
 
-    /// Aligns `self` relative to `base`.
+    /// Returns a new [`Ip`] advanced by `delta` bytes via integer arithmetic.
+    ///
+    /// # Note
+    ///
+    /// Unlike [`Ip::add`] this round-trips through an integer. This keeps LLVM from merging
+    /// the address computations of both arms of branch handlers, which costs instructions.
     #[inline(always)]
-    pub fn align_relative_to(self, base: Ip) -> Self {
-        const ALIGN: usize = core::mem::align_of::<usize>();
-        if cfg!(feature = "indirect-dispatch") {
-            return self;
-        }
-        let base_addr = base.value as usize;
-        let offset = (self.value as usize) - base_addr;
-        let aligned_offset = offset.next_multiple_of(ALIGN);
+    pub fn add_via_int(self, delta: usize) -> Self {
         Self {
-            value: (base_addr + aligned_offset) as *mut u8,
+            value: ((self.value as usize) + delta) as *mut u8,
         }
     }
 }
