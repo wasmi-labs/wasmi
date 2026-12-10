@@ -104,7 +104,7 @@ impl Args {
     pub unsafe fn decode_op<T: ir::Decode>(&mut self) -> T {
         let old_ip = self.ip;
         let op = unsafe { self.decode::<T>() };
-        self.ip = old_ip.add_via_int(T::STRIDE);
+        self.ip = unsafe { old_ip.add_via_int(T::STRIDE) };
         op
     }
 

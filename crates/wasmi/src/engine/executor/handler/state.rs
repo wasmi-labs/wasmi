@@ -522,8 +522,15 @@ impl Ip {
     ///
     /// Unlike [`Ip::add`] this round-trips through an integer. This keeps LLVM from merging
     /// the address computations of both arms of branch handlers, which costs instructions.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that advancing [`Ip`] by `delta` bytes does
+    /// not move it outside the valid bounds of the instruction sequence
+    /// and that any subsequent use of the returned [`Ip`] only reads from valid,
+    /// alive memory.
     #[inline(always)]
-    pub fn add_via_int(self, delta: usize) -> Self {
+    pub unsafe fn add_via_int(self, delta: usize) -> Self {
         Self {
             value: ((self.value as usize) + delta) as *mut u8,
         }
