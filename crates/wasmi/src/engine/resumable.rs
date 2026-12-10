@@ -102,8 +102,8 @@ impl ResumableOutOfFuelError {
         Self { required_fuel }
     }
 
-    /// Consumes `self` to return the underlying [`Error`].
     pub(crate) fn required_fuel(self) -> u64 {
+    /// Returns the minimum required amount of fuel to progress execution.
         self.required_fuel
     }
 }
