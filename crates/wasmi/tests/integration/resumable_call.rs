@@ -528,3 +528,103 @@ fn resumable_call_out_of_fuel_resume_on_other_store() {
     other.set_fuel(1_000).unwrap();
     _ = invocation.resume(&mut other);
 }
+
+/// A module whose `main` is small enough to translate but whose callee is not,
+/// so that fuel runs out while the callee is lazily translated.
+///
+/// Before the call `main` increments the `count` global, so that resuming
+/// can be checked to not execute the caller's side effects twice.
+///
+/// The callee `$helper` sits at table index 1 and returns its parameter 2. The decoy `$other`
+/// at table index 0 returns 1 so that a stale table index is caught. The table index is computed
+/// so that it lives in a register which resuming must restore.
+fn lazy_callee_wasm(call_op: &str) -> String {
+    let body = "(drop (i32.add (i32.const 1) (i32.const 1)))\n".repeat(2_000);
+    let call = match call_op {
+        "call" | "return_call" => format!("({call_op} $helper (i32.const 2))"),
+        "call_indirect" | "return_call_indirect" => {
+            format!("({call_op} (type $t) (i32.const 2) (i32.add (local.get $i) (i32.const 1)))")
+        }
+        unknown => panic!("unknown call operator: {unknown}"),
+    };
+    format!(
+        r#"
+        (module
+            (type $t (func (param i32) (result i32)))
+            (global $count (export "count") (mut i32) (i32.const 0))
+            (table 2 2 funcref)
+            (elem (i32.const 0) $other $helper)
+            (func $other (type $t) (i32.const 1))
+            (func $helper (type $t) (local $l i32)
+                {body}
+                (i32.add (local.get 0) (i32.add (local.get $l) (i32.const 40)))
+            )
+            (func (export "main") (param $i i32) (result i32)
+                (global.set $count (i32.add (global.get $count) (i32.const 1)))
+                {call}
+            )
+        )
+        "#
+    )
+}
+
+/// Runs `main` with too little fuel to translate the callee, then resumes it
+/// until it finishes, granting the fuel the engine asks for each time.
+fn assert_lazy_callee_resumes(call_op: &str) {
+    let mut config = Config::default();
+    config.wasm_tail_call(true);
+    config.consume_fuel(true);
+    config.compilation_mode(wasmi::CompilationMode::LazyTranslation);
+    let engine = Engine::new(&config);
+    let mut store = <Store<()>>::new(&engine, ());
+    store.set_fuel(10_000).unwrap();
+    let module = Module::new(&engine, lazy_callee_wasm(call_op)).unwrap();
+    let instance = <Linker<()>>::new(&engine)
+        .instantiate_and_start(&mut store, &module)
+        .unwrap();
+    let main = instance.get_typed_func::<i32, i32>(&store, "main").unwrap();
+    let count = instance.get_global(&store, "count").unwrap();
+
+    let mut call = main.call_resumable(&mut store, 0).unwrap();
+    let mut resumptions = 0;
+    loop {
+        match call {
+            TypedResumableCall::Finished(result) => {
+                assert_eq!(result, 42);
+                assert!(resumptions > 0, "expected at least one out of fuel pause");
+                assert_eq!(count.get(&store).i32(), Some(1));
+                return;
+            }
+            TypedResumableCall::OutOfFuel(invocation) => {
+                let required = invocation.required_fuel();
+                store
+                    .set_fuel(store.get_fuel().unwrap() + required)
+                    .unwrap();
+                call = invocation.resume(&mut store).unwrap();
+                resumptions += 1;
+                assert!(resumptions < 100, "too many resumptions");
+            }
+            TypedResumableCall::HostTrap(_) => panic!("unexpected host trap"),
+        }
+    }
+}
+
+#[test]
+fn resumable_out_of_fuel_translating_callee_of_call() {
+    assert_lazy_callee_resumes("call");
+}
+
+#[test]
+fn resumable_out_of_fuel_translating_callee_of_return_call() {
+    assert_lazy_callee_resumes("return_call");
+}
+
+#[test]
+fn resumable_out_of_fuel_translating_callee_of_call_indirect() {
+    assert_lazy_callee_resumes("call_indirect");
+}
+
+#[test]
+fn resumable_out_of_fuel_translating_callee_of_return_call_indirect() {
+    assert_lazy_callee_resumes("return_call_indirect");
+}
