@@ -26,6 +26,7 @@ Wasmi is an efficient and lightweight WebAssembly interpreter with a focus on co
 ## Distinct Features
 
 - Simple, correct and deterministic execution of WebAssembly.
+- Top-tier execution performance among Wasm interpreters ([independent benchmarks](https://wasm.fyi/benchmarks/?m=apple-m4-max&exec=interpreter)).
 - Efficient and cross-platform WebAssembly runtime for [`no_std` embedded environments](https://doc.rust-lang.org/stable/rustc/platform-support.html).
 - Compiler/JIT bomb resisting translation.
 - Loosely mirrors the [Wasmtime API](https://docs.rs/wasmtime/) to act as drop-in replacement.
