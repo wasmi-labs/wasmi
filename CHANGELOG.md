@@ -25,7 +25,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - The Wasmi C-API now converts `externref` values to and from `wasm_val_t`. [#2142]
   - Previously, any `externref` passed through `wasm_func_call`, `wasm_global_get` or host functions aborted the process.
   - Thanks to [Dickson Wu](https://github.com/DicksonWu654) (SEAL & CertiK) for reporting the issue and proposing a fix!
-- Resumable calls are now resumable when lazily compiling a called function runs out of fuel.
+- Resumable calls are now resumable when lazily compiling a called function runs out of fuel. [#2155]
   - Previously, they returned an error instead of `ResumableCall::OutOfFuel`.
   - Non-resumable calls now trap with `TrapCode::OutOfFuel` in this case, as on any other out of fuel.
 
@@ -40,6 +40,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2026]: https://github.com/wasmi-labs/wasmi/pull/2026
 [#2035]: https://github.com/wasmi-labs/wasmi/pull/2035
+[#2055]: https://github.com/wasmi-labs/wasmi/pull/2055
 [#2102]: https://github.com/wasmi-labs/wasmi/pull/2102
 [#2140]: https://github.com/wasmi-labs/wasmi/pull/2140
 [#2141]: https://github.com/wasmi-labs/wasmi/pull/2141
@@ -47,6 +48,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2148]: https://github.com/wasmi-labs/wasmi/pull/2148
 [#2151]: https://github.com/wasmi-labs/wasmi/pull/2151
 [#2152]: https://github.com/wasmi-labs/wasmi/pull/2152
+[#2155]: https://github.com/wasmi-labs/wasmi/pull/2155
 
 ## `2.0.5` - 2026/12/02
 
