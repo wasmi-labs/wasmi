@@ -245,8 +245,7 @@ fn complete_paused_call<T>(store: &mut Store<T>, call: PausedCall) -> Result<(),
         .inner
         .exec_mut()
         .stack_mut()
-        .complete_paused_call(call, compiled)
-        .map_err(Error::from)?;
+        .complete_paused_call(call, compiled)?;
     Ok(())
 }
 
