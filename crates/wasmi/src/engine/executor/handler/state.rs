@@ -26,7 +26,7 @@ use crate::{
     instance::{InstanceEntity, ThinPtr},
     ir::{self, BoundedSlotSpan, Slot, SlotSpan},
 };
-use alloc::vec::Vec;
+use alloc::{boxed::Box, vec::Vec};
 use core::{cmp, marker::PhantomData, mem, ops, ptr, slice};
 
 /// The execution context of a [`Store`](crate::Store).
@@ -161,6 +161,15 @@ pub enum DoneReason {
         /// The minimum required amount of fuel to progress execution.
         required_fuel: u64,
     },
+    /// A resumable error indicating that compiling the callee of a call ran out of fuel.
+    ///
+    /// Separate from [`DoneReason::OutOfFuel`] so that halting there stays as cheap as without a call.
+    CallOutOfFuel {
+        /// The minimum required amount of fuel to progress execution.
+        required_fuel: u64,
+        /// The call to complete upon resumption.
+        call: Box<PausedCall>,
+    },
     /// A non-resumable error.
     Error(Error),
 }
@@ -195,6 +204,16 @@ impl DoneReason {
         Self::OutOfFuel { required_fuel }
     }
 
+    /// The execution halted because compiling the callee of `call` ran out of fuel.
+    #[cold]
+    #[inline]
+    pub fn call_out_of_fuel(required_fuel: u64, call: PausedCall) -> Self {
+        Self::CallOutOfFuel {
+            required_fuel,
+            call: Box::new(call),
+        }
+    }
+
     /// Converts `self` into an [`ExecutionOutcome`].
     #[inline]
     pub fn into_execution_outcome(self) -> Result<Sp, ExecutionOutcome> {
@@ -204,6 +223,12 @@ impl DoneReason {
             DoneReason::OutOfFuel { required_fuel } => {
                 ResumableOutOfFuelError::new(required_fuel).into()
             }
+            DoneReason::CallOutOfFuel {
+                required_fuel,
+                call,
+            } => ResumableOutOfFuelError::new(required_fuel)
+                .with_paused_call(call)
+                .into(),
             DoneReason::Error(error) => error.into(),
         };
         Err(outcome)
