@@ -91,16 +91,11 @@ impl EngineInner {
         let value = match outcome {
             Ok(value) => value,
             Err(ExecutionOutcome::Host(error)) => {
-                let host_func = *error.host_func();
-                let caller_results = *error.caller_results();
-                let host_error = error.into_error();
                 return Ok(ResumableCallBase::HostTrap(ResumableCallHostTrap::new(
                     store.engine().clone(),
                     stack,
                     *func,
-                    host_func,
-                    host_error,
-                    caller_results,
+                    error,
                 )));
             }
             Err(ExecutionOutcome::OutOfFuel(error)) => {
@@ -149,9 +144,7 @@ impl EngineInner {
         let results = match outcome {
             Ok(results) => results,
             Err(ExecutionOutcome::Host(error)) => {
-                let host_func = *error.host_func();
-                let caller_results = *error.caller_results();
-                invocation.update(host_func, error.into_error(), caller_results);
+                invocation.update(error);
                 return Ok(ResumableCallBase::HostTrap(invocation));
             }
             Err(ExecutionOutcome::OutOfFuel(error)) => {
@@ -193,10 +186,7 @@ impl EngineInner {
         let results = match outcome {
             Ok(results) => results,
             Err(ExecutionOutcome::Host(error)) => {
-                let host_func = *error.host_func();
-                let caller_results = *error.caller_results();
-                let invocation =
-                    invocation.update_to_host_trap(host_func, error.into_error(), caller_results);
+                let invocation = invocation.update_to_host_trap(error);
                 return Ok(ResumableCallBase::HostTrap(invocation));
             }
             Err(ExecutionOutcome::OutOfFuel(error)) => {

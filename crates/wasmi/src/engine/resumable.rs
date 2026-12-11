@@ -65,16 +65,6 @@ impl ResumableHostTrapError {
     pub(crate) fn into_error(self) -> Error {
         self.host_error
     }
-
-    /// Returns the [`Func`] of the [`ResumableHostTrapError`].
-    pub(crate) fn host_func(&self) -> &Func {
-        &self.host_func
-    }
-
-    /// Returns the caller results [`SlotSpan`] of the [`ResumableHostTrapError`].
-    pub(crate) fn caller_results(&self) -> &SlotSpan {
-        &self.caller_results
-    }
 }
 
 /// Error returned from a called host function in a resumable state.
@@ -283,10 +273,13 @@ impl ResumableCallHostTrap {
         engine: Engine,
         stack: Stack,
         func: Func,
-        host_func: Func,
-        host_error: Error,
-        caller_results: SlotSpan,
+        error: ResumableHostTrapError,
     ) -> Self {
+        let ResumableHostTrapError {
+            host_error,
+            host_func,
+            caller_results,
+        } = error;
         Self {
             common: ResumableCallCommon::new(engine, func, stack),
             host_func,
@@ -295,12 +288,17 @@ impl ResumableCallHostTrap {
         }
     }
 
-    /// Updates the [`ResumableCallHostTrap`] with the new `host_func`, `host_error` and `caller_results`.
+    /// Updates the [`ResumableCallHostTrap`] with the new `error`.
     ///
     /// # Note
     ///
     /// This should only be called from the register-machine Wasmi engine backend.
-    pub(super) fn update(&mut self, host_func: Func, host_error: Error, caller_results: SlotSpan) {
+    pub(super) fn update(&mut self, error: ResumableHostTrapError) {
+        let ResumableHostTrapError {
+            host_error,
+            host_func,
+            caller_results,
+        } = error;
         self.host_func = host_func;
         self.host_error = host_error;
         self.caller_results = caller_results;
@@ -444,10 +442,13 @@ impl ResumableCallOutOfFuel {
     /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
     pub(super) fn update_to_host_trap(
         self,
-        host_func: Func,
-        host_error: Error,
-        caller_results: SlotSpan,
+        error: ResumableHostTrapError,
     ) -> ResumableCallHostTrap {
+        let ResumableHostTrapError {
+            host_error,
+            host_func,
+            caller_results,
+        } = error;
         ResumableCallHostTrap {
             common: self.common,
             host_func,
