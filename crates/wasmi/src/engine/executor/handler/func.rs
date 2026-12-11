@@ -6,16 +6,19 @@ use crate::{
         FuncEntryPtr,
         LiftFromCells,
         LowerToCells,
+        ResumableOutOfFuelError,
         executor::handler::{
             dispatch::{ExecutionOutcome, execute_until_done},
-            state::{Freg32, Freg64, Inst, Ip, Ireg, Sp},
+            state::{Freg32, Freg64, Inst, Ip, Ireg, PausedCall, Sp},
             utils,
         },
     },
+    errors::ErrorKind,
     func::HostFuncEntity,
     ir::{BoundedSlotSpan, Slot, SlotSpan},
     store::{CallHooks, StoreError},
 };
+use alloc::boxed::Box;
 use core::marker::PhantomData;
 
 pub struct WasmFuncCall<'a, T, State> {
@@ -203,7 +206,11 @@ pub fn init_wasm_func_call<T>(
 
 pub fn resume_wasm_func_call<T>(
     store: &mut Store<T>,
-) -> Result<WasmFuncCall<'_, T, state::Resumed>, Error> {
+    paused_call: Option<PausedCall>,
+) -> Result<WasmFuncCall<'_, T, state::Resumed>, ExecutionOutcome> {
+    if let Some(call) = paused_call {
+        complete_paused_call(store, call)?;
+    }
     let (callee_ip, callee_sp, instance, ireg, freg32, freg64) =
         store.inner.exec_mut().stack_mut().restore_frame();
     Ok(WasmFuncCall {
@@ -216,6 +223,30 @@ pub fn resume_wasm_func_call<T>(
         freg32,
         freg64,
     })
+}
+
+/// Completes the `call` that paused because compiling its callee ran out of fuel.
+fn complete_paused_call<T>(store: &mut Store<T>, call: PausedCall) -> Result<(), ExecutionOutcome> {
+    // SAFETY: `resume_func` checked that `store` started the paused execution,
+    //         thus the engine of `store` owns the callee and outlives this call.
+    let callee = unsafe { call.func().get() };
+    let (fuel, features) = store.inner.fuel_and_features();
+    let compiled = match callee.get_or_compile(Some(fuel), features) {
+        Ok(compiled) => compiled,
+        Err(error) => match error.kind() {
+            ErrorKind::ResumableOutOfFuel(error) => {
+                let error = ResumableOutOfFuelError::new(error.required_fuel());
+                return Err(error.with_paused_call(Box::new(call)).into());
+            }
+            _ => return Err(error.into()),
+        },
+    };
+    store
+        .inner
+        .exec_mut()
+        .stack_mut()
+        .complete_paused_call(call, compiled)?;
+    Ok(())
 }
 
 pub fn init_host_func_call<'a, T>(

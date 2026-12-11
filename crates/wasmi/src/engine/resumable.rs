@@ -5,10 +5,11 @@ use crate::{
     Engine,
     Error,
     Val,
-    engine::{LiftFromCellsByValue, LoadByVal, Stack},
+    engine::{LiftFromCellsByValue, LoadByVal, Stack, executor::PausedCall},
     func::FuncError,
     ir::SlotSpan,
 };
+use alloc::boxed::Box;
 use core::{fmt, marker::PhantomData, mem::replace, ops::Deref};
 
 /// Returned by [`Engine`] methods for calling a function in a resumable way.
@@ -64,23 +65,15 @@ impl ResumableHostTrapError {
     pub(crate) fn into_error(self) -> Error {
         self.host_error
     }
-
-    /// Returns the [`Func`] of the [`ResumableHostTrapError`].
-    pub(crate) fn host_func(&self) -> &Func {
-        &self.host_func
-    }
-
-    /// Returns the caller results [`SlotSpan`] of the [`ResumableHostTrapError`].
-    pub(crate) fn caller_results(&self) -> &SlotSpan {
-        &self.caller_results
-    }
 }
 
-/// Error returned from a called host function in a resumable state.
+/// Error returned when execution ran out of fuel in a resumable state.
 #[derive(Debug)]
 pub struct ResumableOutOfFuelError {
     /// The minimum required amount of fuel to progress execution.
     required_fuel: u64,
+    /// The call to complete upon resumption, if any.
+    paused_call: Option<Box<PausedCall>>,
 }
 
 impl core::error::Error for ResumableOutOfFuelError {}
@@ -99,11 +92,25 @@ impl ResumableOutOfFuelError {
     /// Creates a new [`ResumableOutOfFuelError`].
     #[cold]
     pub(crate) fn new(required_fuel: u64) -> Self {
-        Self { required_fuel }
+        Self {
+            required_fuel,
+            paused_call: None,
+        }
     }
 
-    /// Consumes `self` to return the underlying [`Error`].
-    pub(crate) fn required_fuel(self) -> u64 {
+    /// Sets the call to complete upon resumption.
+    pub(crate) fn with_paused_call(mut self, call: Box<PausedCall>) -> Self {
+        self.paused_call = Some(call);
+        self
+    }
+
+    /// Returns the call to complete upon resumption, if any.
+    pub(crate) fn paused_call(&self) -> Option<PausedCall> {
+        self.paused_call.as_deref().copied()
+    }
+
+    /// Returns the minimum required amount of fuel to progress execution.
+    pub(crate) fn required_fuel(&self) -> u64 {
         self.required_fuel
     }
 }
@@ -233,31 +240,8 @@ unsafe impl Sync for ResumableCallCommon {}
 pub struct ResumableCallHostTrap {
     /// Common state for resumable calls.
     pub(super) common: ResumableCallCommon,
-    /// The host function that returned a host error.
-    ///
-    /// # Note
-    ///
-    /// - This is required to receive its result values that are
-    ///   needed to be fed back in manually by the user. This way we
-    ///   avoid heap memory allocations.
-    /// - The results of this function must always match with the
-    ///   arguments given when resuming the call.
-    host_func: Func,
-    /// The host error that was returned by the `host_func` which
-    /// caused the resumable function invocation to break.
-    ///
-    /// # Note
-    ///
-    /// This might be useful to users of this API to inspect the
-    /// actual host error. This is therefore guaranteed to never
-    /// be a Wasm trap.
-    host_error: Error,
-    /// The registers where to put provided host function results upon resumption.
-    ///
-    /// # Note
-    ///
-    /// This is only needed for the register-machine Wasmi engine backend.
-    caller_results: SlotSpan,
+    /// The host error that paused execution.
+    error: ResumableHostTrapError,
 }
 
 impl ResumableCallHostTrap {
@@ -266,34 +250,31 @@ impl ResumableCallHostTrap {
         engine: Engine,
         stack: Stack,
         func: Func,
-        host_func: Func,
-        host_error: Error,
-        caller_results: SlotSpan,
+        error: ResumableHostTrapError,
     ) -> Self {
         Self {
             common: ResumableCallCommon::new(engine, func, stack),
-            host_func,
-            host_error,
-            caller_results,
+            error,
         }
     }
 
-    /// Updates the [`ResumableCallHostTrap`] with the new `host_func`, `host_error` and `caller_results`.
+    /// Updates the [`ResumableCallHostTrap`] with the new `error`.
     ///
     /// # Note
     ///
     /// This should only be called from the register-machine Wasmi engine backend.
-    pub(super) fn update(&mut self, host_func: Func, host_error: Error, caller_results: SlotSpan) {
-        self.host_func = host_func;
-        self.host_error = host_error;
-        self.caller_results = caller_results;
+    pub(super) fn update(&mut self, error: ResumableHostTrapError) {
+        self.error = error;
     }
 
     /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
-    pub(super) fn update_to_out_of_fuel(self, required_fuel: u64) -> ResumableCallOutOfFuel {
+    pub(super) fn update_to_out_of_fuel(
+        self,
+        error: ResumableOutOfFuelError,
+    ) -> ResumableCallOutOfFuel {
         ResumableCallOutOfFuel {
             common: self.common,
-            required_fuel,
+            error,
         }
     }
 
@@ -306,7 +287,7 @@ impl ResumableCallHostTrap {
     /// the function invocation can properly resume. For that
     /// number and types of the values provided must match.
     pub fn host_func(&self) -> Func {
-        self.host_func
+        self.error.host_func
     }
 
     /// Returns a shared reference to the encountered host error.
@@ -315,7 +296,7 @@ impl ResumableCallHostTrap {
     ///
     /// This is guaranteed to never be a Wasm trap.
     pub fn host_error(&self) -> &Error {
-        &self.host_error
+        &self.error.host_error
     }
 
     /// Consumes `self` and returns the encountered host error.
@@ -324,7 +305,7 @@ impl ResumableCallHostTrap {
     ///
     /// This is guaranteed to never be a Wasm trap.
     pub fn into_host_error(self) -> Error {
-        self.host_error
+        self.error.into_error()
     }
 
     /// Returns the caller results [`SlotSpan`].
@@ -333,7 +314,7 @@ impl ResumableCallHostTrap {
     ///
     /// This is `Some` only for [`ResumableCallHostTrap`] originating from the register-machine Wasmi engine.
     pub(crate) fn caller_results(&self) -> SlotSpan {
-        self.caller_results
+        self.error.caller_results
     }
 
     /// Validates that the `inputs` types are valid for the host function resumption.
@@ -389,46 +370,52 @@ impl ResumableCallHostTrap {
 pub struct ResumableCallOutOfFuel {
     /// Common state for resumable calls.
     pub(super) common: ResumableCallCommon,
-    /// The minimum fuel required to progress execution.
-    required_fuel: u64,
+    /// The out of fuel error that paused execution.
+    error: ResumableOutOfFuelError,
 }
 
 impl ResumableCallOutOfFuel {
     /// Creates a new [`ResumableCallOutOfFuel`].
-    pub(super) fn new(engine: Engine, stack: Stack, func: Func, required_fuel: u64) -> Self {
+    pub(super) fn new(
+        engine: Engine,
+        stack: Stack,
+        func: Func,
+        error: ResumableOutOfFuelError,
+    ) -> Self {
         Self {
             common: ResumableCallCommon::new(engine, func, stack),
-            required_fuel,
+            error,
         }
     }
 
-    /// Updates the [`ResumableCallOutOfFuel`] with the new `required_fuel`.
+    /// Updates the [`ResumableCallOutOfFuel`] with the new `error`.
     ///
     /// # Note
     ///
     /// This should only be called from the register-machine Wasmi engine backend.
-    pub(super) fn update(&mut self, required_fuel: u64) {
-        self.required_fuel = required_fuel;
+    pub(super) fn update(&mut self, error: ResumableOutOfFuelError) {
+        self.error = error;
     }
 
-    /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
+    /// Returns the call to complete upon resumption, if any.
+    pub(super) fn paused_call(&self) -> Option<PausedCall> {
+        self.error.paused_call()
+    }
+
+    /// Updates the [`ResumableCallOutOfFuel`] to a [`ResumableCallHostTrap`].
     pub(super) fn update_to_host_trap(
         self,
-        host_func: Func,
-        host_error: Error,
-        caller_results: SlotSpan,
+        error: ResumableHostTrapError,
     ) -> ResumableCallHostTrap {
         ResumableCallHostTrap {
             common: self.common,
-            host_func,
-            host_error,
-            caller_results,
+            error,
         }
     }
 
     /// Returns the minimum required fuel to progress execution.
     pub fn required_fuel(&self) -> u64 {
-        self.required_fuel
+        self.error.required_fuel()
     }
 
     /// Resumes the call to the [`Func`] with the given inputs.

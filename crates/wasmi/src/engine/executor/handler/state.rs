@@ -7,6 +7,7 @@ use crate::{
         ResumableHostTrapError,
         ResumableOutOfFuelError,
         StackConfig,
+        code_map::{CompiledFuncRef, FuncEntry, FuncEntryPtr},
         executor::{
             Cell,
             CellError,
@@ -25,7 +26,7 @@ use crate::{
     instance::{InstanceEntity, ThinPtr},
     ir::{self, BoundedSlotSpan, Slot, SlotSpan},
 };
-use alloc::vec::Vec;
+use alloc::{boxed::Box, vec::Vec};
 use core::{cmp, marker::PhantomData, mem, ops, ptr, slice};
 
 /// The execution context of a [`Store`](crate::Store).
@@ -156,7 +157,19 @@ pub enum DoneReason {
     /// A resumable error indicating an error returned by a called host function.
     Host(ResumableHostTrapError),
     /// A resumable error indicating that the execution ran out of fuel.
-    OutOfFuel(ResumableOutOfFuelError),
+    OutOfFuel {
+        /// The minimum required amount of fuel to progress execution.
+        required_fuel: u64,
+    },
+    /// A resumable error indicating that compiling the callee of a call ran out of fuel.
+    ///
+    /// Separate from [`DoneReason::OutOfFuel`] so that halting there stays as cheap as without a call.
+    CallOutOfFuel {
+        /// The minimum required amount of fuel to progress execution.
+        required_fuel: u64,
+        /// The call to complete upon resumption.
+        call: Box<PausedCall>,
+    },
     /// A non-resumable error.
     Error(Error),
 }
@@ -188,7 +201,17 @@ impl DoneReason {
     #[cold]
     #[inline]
     pub fn out_of_fuel(required_fuel: u64) -> Self {
-        Self::OutOfFuel(ResumableOutOfFuelError::new(required_fuel))
+        Self::OutOfFuel { required_fuel }
+    }
+
+    /// The execution halted because compiling the callee of `call` ran out of fuel.
+    #[cold]
+    #[inline]
+    pub fn call_out_of_fuel(required_fuel: u64, call: PausedCall) -> Self {
+        Self::CallOutOfFuel {
+            required_fuel,
+            call: Box::new(call),
+        }
     }
 
     /// Converts `self` into an [`ExecutionOutcome`].
@@ -197,7 +220,15 @@ impl DoneReason {
         let outcome = match self {
             DoneReason::Return(sp) => return Ok(sp),
             DoneReason::Host(error) => error.into(),
-            DoneReason::OutOfFuel(error) => error.into(),
+            DoneReason::OutOfFuel { required_fuel } => {
+                ResumableOutOfFuelError::new(required_fuel).into()
+            }
+            DoneReason::CallOutOfFuel {
+                required_fuel,
+                call,
+            } => ResumableOutOfFuelError::new(required_fuel)
+                .with_paused_call(call)
+                .into(),
             DoneReason::Error(error) => error.into(),
         };
         Err(outcome)
@@ -1113,6 +1144,79 @@ impl Stack {
         let start = self.frames.replace(callee_ip, callee_instance)?;
         self.values
             .replace(caller_sp, start, callee_locals, callee_slots, callee_params)
+    }
+
+    /// Completes the paused `call` by pushing the frame of its `compiled` callee.
+    pub fn complete_paused_call(
+        &mut self,
+        call: PausedCall,
+        compiled: CompiledFuncRef<'_>,
+    ) -> Result<(), TrapCode> {
+        let (caller_ip, caller_sp, ..) = self.restore_frame();
+        let callee_ip = Ip::from(compiled.ops());
+        let locals = compiled.len_local_slots();
+        let slots = compiled.len_stack_slots();
+        if call.is_tail {
+            self.replace_frame(
+                caller_sp,
+                callee_ip,
+                call.params,
+                locals,
+                slots,
+                call.instance,
+            )?;
+        } else {
+            self.push_frame(
+                caller_sp,
+                Some(caller_ip),
+                callee_ip,
+                call.params,
+                locals,
+                slots,
+                call.instance,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// A call whose callee ran out of fuel while compiling.
+///
+/// The call operator itself has completed: resumption compiles the callee and pushes its frame
+/// via [`Stack::complete_paused_call`].
+#[derive(Debug, Copy, Clone)]
+pub struct PausedCall {
+    /// The callee.
+    func: FuncEntryPtr,
+    /// The parameters of the callee.
+    params: BoundedSlotSpan,
+    /// The instance of the callee if it may differ from the caller's.
+    instance: Option<Inst>,
+    /// `true` if the call replaces its caller's frame.
+    is_tail: bool,
+}
+
+impl PausedCall {
+    /// Creates a new [`PausedCall`].
+    ///
+    /// The arguments are the ones of [`Stack::push_frame`], or of [`Stack::replace_frame`] if `is_tail`.
+    pub fn new(
+        func: &FuncEntry,
+        params: BoundedSlotSpan,
+        instance: Option<Inst>,
+        is_tail: bool,
+    ) -> Self {
+        Self {
+            func: FuncEntryPtr::new(func),
+            params,
+            instance,
+            is_tail,
+        }
+    }
+
+    /// Returns the callee.
+    pub fn func(&self) -> FuncEntryPtr {
+        self.func
     }
 }
 
