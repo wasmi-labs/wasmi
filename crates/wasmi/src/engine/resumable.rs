@@ -5,10 +5,11 @@ use crate::{
     Engine,
     Error,
     Val,
-    engine::{LiftFromCellsByValue, LoadByVal, Stack},
+    engine::{LiftFromCellsByValue, LoadByVal, Stack, executor::PausedCall},
     func::FuncError,
     ir::SlotSpan,
 };
+use alloc::boxed::Box;
 use core::{fmt, marker::PhantomData, mem::replace, ops::Deref};
 
 /// Returned by [`Engine`] methods for calling a function in a resumable way.
@@ -81,6 +82,8 @@ impl ResumableHostTrapError {
 pub struct ResumableOutOfFuelError {
     /// The minimum required amount of fuel to progress execution.
     required_fuel: u64,
+    /// The call to complete upon resumption, if any.
+    paused_call: Option<Box<PausedCall>>,
 }
 
 impl core::error::Error for ResumableOutOfFuelError {}
@@ -99,7 +102,21 @@ impl ResumableOutOfFuelError {
     /// Creates a new [`ResumableOutOfFuelError`].
     #[cold]
     pub(crate) fn new(required_fuel: u64) -> Self {
-        Self { required_fuel }
+        Self {
+            required_fuel,
+            paused_call: None,
+        }
+    }
+
+    /// Sets the call to complete upon resumption.
+    pub(crate) fn with_paused_call(mut self, call: Box<PausedCall>) -> Self {
+        self.paused_call = Some(call);
+        self
+    }
+
+    /// Returns the call to complete upon resumption, if any.
+    pub(crate) fn paused_call(&self) -> Option<PausedCall> {
+        self.paused_call.as_deref().copied()
     }
 
     /// Returns the minimum required amount of fuel to progress execution.
