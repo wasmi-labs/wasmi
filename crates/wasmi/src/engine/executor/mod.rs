@@ -12,6 +12,7 @@ pub use self::{
         LoadByVal,
         LoadFromCellsByValue,
         LowerToCells,
+        PausedCall,
         Stack,
         StoreToCells,
         op_code_to_handler,
@@ -103,12 +104,11 @@ impl EngineInner {
                 )));
             }
             Err(ExecutionOutcome::OutOfFuel(error)) => {
-                let required_fuel = error.required_fuel();
                 return Ok(ResumableCallBase::OutOfFuel(ResumableCallOutOfFuel::new(
                     store.engine().clone(),
                     stack,
                     *func,
-                    required_fuel,
+                    error,
                 )));
             }
             Err(ExecutionOutcome::Error(error)) => {
@@ -140,7 +140,7 @@ impl EngineInner {
     {
         let caller_results = invocation.caller_results();
         let outcome = resume_func(ctx.store, &mut invocation.common, |store| {
-            let value = resume_wasm_func_call(store)?
+            let value = resume_wasm_func_call(store, None)?
                 .provide_host_results(params, caller_results)
                 .execute()?
                 .write_results(results);
@@ -155,8 +155,7 @@ impl EngineInner {
                 return Ok(ResumableCallBase::HostTrap(invocation));
             }
             Err(ExecutionOutcome::OutOfFuel(error)) => {
-                let required_fuel = error.required_fuel();
-                let invocation = invocation.update_to_out_of_fuel(required_fuel);
+                let invocation = invocation.update_to_out_of_fuel(error);
                 return Ok(ResumableCallBase::OutOfFuel(invocation));
             }
             Err(ExecutionOutcome::Error(error)) => {
@@ -184,8 +183,9 @@ impl EngineInner {
     where
         Results: LiftFromCells,
     {
+        let paused_call = invocation.paused_call();
         let outcome = resume_func(ctx.store, &mut invocation.common, |store| {
-            let value = resume_wasm_func_call(store)?
+            let value = resume_wasm_func_call(store, paused_call)?
                 .execute()?
                 .write_results(results);
             Ok(value)
@@ -200,7 +200,7 @@ impl EngineInner {
                 return Ok(ResumableCallBase::HostTrap(invocation));
             }
             Err(ExecutionOutcome::OutOfFuel(error)) => {
-                invocation.update(error.required_fuel());
+                invocation.update(error);
                 return Ok(ResumableCallBase::OutOfFuel(invocation));
             }
             Err(ExecutionOutcome::Error(error)) => {
