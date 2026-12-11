@@ -7,6 +7,7 @@ use crate::{
         ResumableHostTrapError,
         ResumableOutOfFuelError,
         StackConfig,
+        code_map::{FuncEntry, FuncEntryPtr},
         executor::{
             Cell,
             CellError,
@@ -1732,5 +1733,45 @@ impl SpOffset {
     #[inline]
     fn into_inner(self) -> usize {
         self.0
+    }
+}
+
+/// A call whose callee ran out of fuel while compiling.
+///
+/// The call operator itself has completed: resumption compiles the callee and pushes its frame
+/// via [`Stack::complete_call`].
+#[derive(Debug, Copy, Clone)]
+pub struct PausedCall {
+    /// The callee.
+    func: FuncEntryPtr,
+    /// The parameters of the callee.
+    params: BoundedSlotSpan,
+    /// The instance of the callee if it may differ from the caller's.
+    instance: Option<Inst>,
+    /// `true` if the call replaces its caller's frame.
+    is_tail: bool,
+}
+
+impl PausedCall {
+    /// Creates a new [`PausedCall`].
+    ///
+    /// The arguments are the ones of [`Stack::push_frame`], or of [`Stack::replace_frame`] if `is_tail`.
+    pub fn new(
+        func: &FuncEntry,
+        params: BoundedSlotSpan,
+        instance: Option<Inst>,
+        is_tail: bool,
+    ) -> Self {
+        Self {
+            func: FuncEntryPtr::new(func),
+            params,
+            instance,
+            is_tail,
+        }
+    }
+
+    /// Returns the callee.
+    pub fn func(&self) -> FuncEntryPtr {
+        self.func
     }
 }
