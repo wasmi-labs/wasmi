@@ -162,7 +162,7 @@ impl WastRunner {
             .func_wrap("wasmitest", "iota-3", |v0: i64| -> (i64, i64, i64) {
                 (v0.wrapping_add(1), v0.wrapping_add(2), v0.wrapping_add(3))
             })?;
-        let memory = Memory::new(&mut self.store, MemoryType::new(1, None))?;
+        let memory = Memory::new(&mut self.store, MemoryType::new(0, None))?;
         self.linker.define("wasmitest", "memory", memory)?;
         self.linker.func_wrap(
             "wasmitest",

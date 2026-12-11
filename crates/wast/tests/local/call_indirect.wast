@@ -2,7 +2,7 @@
     ;; Regression test: an indirectly called host function that grows `(memory 0)`
     ;; must not leave a stale `(memory 0)` cache in the caller.
 
-    (import "wasmitest" "memory" (memory 1))
+    (import "wasmitest" "memory" (memory 0))
     (import "wasmitest" "memory-grow" (func $memory-grow (param i32) (result i32)))
     (type $ty (func (param i32) (result i32)))
     (table $t funcref (elem $memory-grow))
