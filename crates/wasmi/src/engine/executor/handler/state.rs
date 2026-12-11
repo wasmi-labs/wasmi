@@ -1183,7 +1183,7 @@ impl Stack {
 /// A call whose callee ran out of fuel while compiling.
 ///
 /// The call operator itself has completed: resumption compiles the callee and pushes its frame
-/// via [`Stack::complete_call`].
+/// via [`Stack::complete_paused_call`].
 #[derive(Debug, Copy, Clone)]
 pub struct PausedCall {
     /// The callee.
