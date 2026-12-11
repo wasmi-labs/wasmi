@@ -2,6 +2,7 @@ use anyhow::{Context as _, Result, bail};
 use core::array;
 use std::collections::HashMap;
 use wasmi::{
+    Caller,
     Config,
     Engine,
     Extern,
@@ -161,6 +162,18 @@ impl WastRunner {
             .func_wrap("wasmitest", "iota-3", |v0: i64| -> (i64, i64, i64) {
                 (v0.wrapping_add(1), v0.wrapping_add(2), v0.wrapping_add(3))
             })?;
+        let memory = Memory::new(&mut self.store, MemoryType::new(0, None))?;
+        self.linker.define("wasmitest", "memory", memory)?;
+        self.linker.func_wrap(
+            "wasmitest",
+            "memory-grow",
+            move |caller: Caller<()>, delta: u32| -> i32 {
+                match memory.grow(caller, u64::from(delta)) {
+                    Ok(old_pages) => old_pages as i32,
+                    Err(_) => -1,
+                }
+            },
+        )?;
         Ok(())
     }
 

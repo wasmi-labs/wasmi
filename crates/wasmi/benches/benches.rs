@@ -130,6 +130,7 @@ criterion_group! {
         bench_execute_nested_calls,
         bench_execute_indirect_calls,
         bench_execute_host_calls,
+        bench_execute_indirect_host_calls,
         bench_execute_imported_calls,
         bench_execute_fuse,
         bench_execute_divrem,
@@ -1445,6 +1446,23 @@ fn bench_execute_indirect_calls(c: &mut Criterion) {
 }
 
 fn bench_execute_host_calls(c: &mut Criterion) {
+    bench_host_calls_for(
+        c,
+        "execute/call/host/flat",
+        include_bytes!("wat/host_calls.wat"),
+    );
+}
+
+fn bench_execute_indirect_host_calls(c: &mut Criterion) {
+    bench_host_calls_for(
+        c,
+        "execute/call/host/indirect",
+        include_bytes!("wat/indirect_host_calls.wat"),
+    );
+}
+
+/// Benchmarks `wasm` calling the `benchmark.host/{0,1,8,16}` host functions.
+fn bench_host_calls_for(c: &mut Criterion, group: &str, wasm: &[u8]) {
     fn bench_with(
         g: &mut BenchmarkGroup<WallTime>,
         store: &mut Store<()>,
@@ -1466,8 +1484,7 @@ fn bench_execute_host_calls(c: &mut Criterion) {
         });
     }
 
-    let mut g = c.benchmark_group("execute/call/host");
-    let wasm = include_bytes!("wat/host_calls.wat");
+    let mut g = c.benchmark_group(group);
     let engine = Engine::default();
     let module = Module::new(&engine, wasm).unwrap();
     let mut store = Store::new(&engine, ());

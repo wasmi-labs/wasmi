@@ -212,6 +212,8 @@ macro_rules! foreach_test {
             fn local_if("local/if");
             fn local_loop("local/loop");
             fn local_return_call("local/return_call");
+            fn local_call_indirect("local/call_indirect");
+            fn local_return_call_indirect("local/return_call_indirect");
             // Wasmi: binary operators
             fn wasmi_i32_add("wasmi/tests/op/i32-add");
             fn wasmi_i32_sub("wasmi/tests/op/i32-sub");
