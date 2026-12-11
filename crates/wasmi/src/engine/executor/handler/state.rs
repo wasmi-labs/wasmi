@@ -7,7 +7,7 @@ use crate::{
         ResumableHostTrapError,
         ResumableOutOfFuelError,
         StackConfig,
-        code_map::{FuncEntry, FuncEntryPtr},
+        code_map::{CompiledFuncRef, FuncEntry, FuncEntryPtr},
         executor::{
             Cell,
             CellError,
@@ -1144,6 +1144,39 @@ impl Stack {
         let start = self.frames.replace(callee_ip, callee_instance)?;
         self.values
             .replace(caller_sp, start, callee_locals, callee_slots, callee_params)
+    }
+
+    /// Completes the paused `call` by pushing the frame of its `compiled` callee.
+    pub fn complete_paused_call(
+        &mut self,
+        call: PausedCall,
+        compiled: CompiledFuncRef<'_>,
+    ) -> Result<(), TrapCode> {
+        let (caller_ip, caller_sp, ..) = self.restore_frame();
+        let callee_ip = Ip::from(compiled.ops());
+        let locals = compiled.len_local_slots();
+        let slots = compiled.len_stack_slots();
+        if call.is_tail {
+            self.replace_frame(
+                caller_sp,
+                callee_ip,
+                call.params,
+                locals,
+                slots,
+                call.instance,
+            )?;
+        } else {
+            self.push_frame(
+                caller_sp,
+                Some(caller_ip),
+                callee_ip,
+                call.params,
+                locals,
+                slots,
+                call.instance,
+            )?;
+        }
+        Ok(())
     }
 }
 
