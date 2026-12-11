@@ -157,7 +157,10 @@ pub enum DoneReason {
     /// A resumable error indicating an error returned by a called host function.
     Host(ResumableHostTrapError),
     /// A resumable error indicating that the execution ran out of fuel.
-    OutOfFuel(ResumableOutOfFuelError),
+    OutOfFuel {
+        /// The minimum required amount of fuel to progress execution.
+        required_fuel: u64,
+    },
     /// A non-resumable error.
     Error(Error),
 }
@@ -189,7 +192,7 @@ impl DoneReason {
     #[cold]
     #[inline]
     pub fn out_of_fuel(required_fuel: u64) -> Self {
-        Self::OutOfFuel(ResumableOutOfFuelError::new(required_fuel))
+        Self::OutOfFuel { required_fuel }
     }
 
     /// Converts `self` into an [`ExecutionOutcome`].
@@ -198,7 +201,9 @@ impl DoneReason {
         let outcome = match self {
             DoneReason::Return(sp) => return Ok(sp),
             DoneReason::Host(error) => error.into(),
-            DoneReason::OutOfFuel(error) => error.into(),
+            DoneReason::OutOfFuel { required_fuel } => {
+                ResumableOutOfFuelError::new(required_fuel).into()
+            }
             DoneReason::Error(error) => error.into(),
         };
         Err(outcome)
