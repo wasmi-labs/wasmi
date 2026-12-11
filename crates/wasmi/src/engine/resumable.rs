@@ -67,7 +67,7 @@ impl ResumableHostTrapError {
     }
 }
 
-/// Error returned from a called host function in a resumable state.
+/// Error returned when execution ran out of fuel in a resumable state.
 #[derive(Debug)]
 pub struct ResumableOutOfFuelError {
     /// The minimum required amount of fuel to progress execution.
@@ -402,7 +402,7 @@ impl ResumableCallOutOfFuel {
         self.error.paused_call()
     }
 
-    /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
+    /// Updates the [`ResumableCallOutOfFuel`] to a [`ResumableCallHostTrap`].
     pub(super) fn update_to_host_trap(
         self,
         error: ResumableHostTrapError,
