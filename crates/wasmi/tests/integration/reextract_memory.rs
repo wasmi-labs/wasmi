@@ -92,10 +92,7 @@ fn grow_memory(mut caller: Caller<()>) -> Result<(), Error> {
 ///
 /// `call_op` is either `call_indirect` or `return_call_indirect`.
 fn assert_host_grows_memory_via_indirect_call(call_op: &str) -> Result<(), Error> {
-    let mut config = wasmi::Config::default();
-    config.wasm_tail_call(true);
-    let engine = Engine::new(&config);
-    let mut store = Store::new(&engine, ());
+    let mut store = test_setup();
     let host_fn = Func::wrap(&mut store, grow_memory);
     let mem = Memory::new(&mut store, MemoryType::new(1, Some(2)))?;
     let wasm = format!(
@@ -110,12 +107,13 @@ fn assert_host_grows_memory_via_indirect_call(call_op: &str) -> Result<(), Error
             (func $call_host
                 ({call_op} (type $t) (i32.const 0))
             )
-            (func (export "test") (result i32)
+            (func (export "test") (param $ptr i32) (result i32)
                 (call $call_host)
                 ;; access first byte of new page
                 ;; should work if growing was successful, otherwise will trap
-                (i32.store8 $m (i32.const 65536) (i32.const 42))
-                (i32.load8_u $m (i32.const 65536))
+                ;; note: `$ptr` must be dynamic since constant addresses bypass the `(memory 0)` cache
+                (i32.store8 $m (local.get $ptr) (i32.const 42))
+                (i32.load8_u $m (local.get $ptr))
             )
         )
         "#
@@ -129,8 +127,8 @@ fn assert_host_grows_memory_via_indirect_call(call_op: &str) -> Result<(), Error
     let result = instance
         .get_func(&store, "test")
         .unwrap()
-        .typed::<(), i32>(&store)?
-        .call(&mut store, ())?;
+        .typed::<i32, i32>(&store)?
+        .call(&mut store, 65536)?;
     assert_eq!(result, 42);
     Ok(())
 }
