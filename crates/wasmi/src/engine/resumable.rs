@@ -240,31 +240,8 @@ unsafe impl Sync for ResumableCallCommon {}
 pub struct ResumableCallHostTrap {
     /// Common state for resumable calls.
     pub(super) common: ResumableCallCommon,
-    /// The host function that returned a host error.
-    ///
-    /// # Note
-    ///
-    /// - This is required to receive its result values that are
-    ///   needed to be fed back in manually by the user. This way we
-    ///   avoid heap memory allocations.
-    /// - The results of this function must always match with the
-    ///   arguments given when resuming the call.
-    host_func: Func,
-    /// The host error that was returned by the `host_func` which
-    /// caused the resumable function invocation to break.
-    ///
-    /// # Note
-    ///
-    /// This might be useful to users of this API to inspect the
-    /// actual host error. This is therefore guaranteed to never
-    /// be a Wasm trap.
-    host_error: Error,
-    /// The registers where to put provided host function results upon resumption.
-    ///
-    /// # Note
-    ///
-    /// This is only needed for the register-machine Wasmi engine backend.
-    caller_results: SlotSpan,
+    /// The host error that paused execution.
+    error: ResumableHostTrapError,
 }
 
 impl ResumableCallHostTrap {
@@ -275,16 +252,9 @@ impl ResumableCallHostTrap {
         func: Func,
         error: ResumableHostTrapError,
     ) -> Self {
-        let ResumableHostTrapError {
-            host_error,
-            host_func,
-            caller_results,
-        } = error;
         Self {
             common: ResumableCallCommon::new(engine, func, stack),
-            host_func,
-            host_error,
-            caller_results,
+            error,
         }
     }
 
@@ -294,14 +264,7 @@ impl ResumableCallHostTrap {
     ///
     /// This should only be called from the register-machine Wasmi engine backend.
     pub(super) fn update(&mut self, error: ResumableHostTrapError) {
-        let ResumableHostTrapError {
-            host_error,
-            host_func,
-            caller_results,
-        } = error;
-        self.host_func = host_func;
-        self.host_error = host_error;
-        self.caller_results = caller_results;
+        self.error = error;
     }
 
     /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
@@ -324,7 +287,7 @@ impl ResumableCallHostTrap {
     /// the function invocation can properly resume. For that
     /// number and types of the values provided must match.
     pub fn host_func(&self) -> Func {
-        self.host_func
+        self.error.host_func
     }
 
     /// Returns a shared reference to the encountered host error.
@@ -333,7 +296,7 @@ impl ResumableCallHostTrap {
     ///
     /// This is guaranteed to never be a Wasm trap.
     pub fn host_error(&self) -> &Error {
-        &self.host_error
+        &self.error.host_error
     }
 
     /// Consumes `self` and returns the encountered host error.
@@ -342,7 +305,7 @@ impl ResumableCallHostTrap {
     ///
     /// This is guaranteed to never be a Wasm trap.
     pub fn into_host_error(self) -> Error {
-        self.host_error
+        self.error.into_error()
     }
 
     /// Returns the caller results [`SlotSpan`].
@@ -351,7 +314,7 @@ impl ResumableCallHostTrap {
     ///
     /// This is `Some` only for [`ResumableCallHostTrap`] originating from the register-machine Wasmi engine.
     pub(crate) fn caller_results(&self) -> SlotSpan {
-        self.caller_results
+        self.error.caller_results
     }
 
     /// Validates that the `inputs` types are valid for the host function resumption.
@@ -444,16 +407,9 @@ impl ResumableCallOutOfFuel {
         self,
         error: ResumableHostTrapError,
     ) -> ResumableCallHostTrap {
-        let ResumableHostTrapError {
-            host_error,
-            host_func,
-            caller_results,
-        } = error;
         ResumableCallHostTrap {
             common: self.common,
-            host_func,
-            host_error,
-            caller_results,
+            error,
         }
     }
 
