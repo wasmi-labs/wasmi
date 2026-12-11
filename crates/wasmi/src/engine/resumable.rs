@@ -307,10 +307,13 @@ impl ResumableCallHostTrap {
     }
 
     /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
-    pub(super) fn update_to_out_of_fuel(self, required_fuel: u64) -> ResumableCallOutOfFuel {
+    pub(super) fn update_to_out_of_fuel(
+        self,
+        error: ResumableOutOfFuelError,
+    ) -> ResumableCallOutOfFuel {
         ResumableCallOutOfFuel {
             common: self.common,
-            required_fuel,
+            error,
         }
     }
 
@@ -406,26 +409,36 @@ impl ResumableCallHostTrap {
 pub struct ResumableCallOutOfFuel {
     /// Common state for resumable calls.
     pub(super) common: ResumableCallCommon,
-    /// The minimum fuel required to progress execution.
-    required_fuel: u64,
+    /// The out of fuel error that paused execution.
+    error: ResumableOutOfFuelError,
 }
 
 impl ResumableCallOutOfFuel {
     /// Creates a new [`ResumableCallOutOfFuel`].
-    pub(super) fn new(engine: Engine, stack: Stack, func: Func, required_fuel: u64) -> Self {
+    pub(super) fn new(
+        engine: Engine,
+        stack: Stack,
+        func: Func,
+        error: ResumableOutOfFuelError,
+    ) -> Self {
         Self {
             common: ResumableCallCommon::new(engine, func, stack),
-            required_fuel,
+            error,
         }
     }
 
-    /// Updates the [`ResumableCallOutOfFuel`] with the new `required_fuel`.
+    /// Updates the [`ResumableCallOutOfFuel`] with the new `error`.
     ///
     /// # Note
     ///
     /// This should only be called from the register-machine Wasmi engine backend.
-    pub(super) fn update(&mut self, required_fuel: u64) {
-        self.required_fuel = required_fuel;
+    pub(super) fn update(&mut self, error: ResumableOutOfFuelError) {
+        self.error = error;
+    }
+
+    /// Returns the call to complete upon resumption, if any.
+    pub(super) fn paused_call(&self) -> Option<PausedCall> {
+        self.error.paused_call()
     }
 
     /// Updates the [`ResumableCallHostTrap`] to a [`ResumableCallOutOfFuel`].
@@ -445,7 +458,7 @@ impl ResumableCallOutOfFuel {
 
     /// Returns the minimum required fuel to progress execution.
     pub fn required_fuel(&self) -> u64 {
-        self.required_fuel
+        self.error.required_fuel()
     }
 
     /// Resumes the call to the [`Func`] with the given inputs.
