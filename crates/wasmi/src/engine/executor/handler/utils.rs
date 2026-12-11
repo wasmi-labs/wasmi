@@ -1,4 +1,4 @@
-use super::state::{Freg32, Freg64, Inst, Ip, Ireg, Mem0Len, Mem0Ptr, Sp};
+use super::state::{Freg32, Freg64, Inst, Ip, Ireg, Mem0Len, Mem0Ptr, PausedCall, Sp};
 #[cfg(feature = "simd")]
 use crate::core::simd::ImmLaneIdx;
 #[cfg(doc)]
@@ -27,6 +27,7 @@ use crate::{
         },
         utils::unreachable_unchecked,
     },
+    errors::ErrorKind,
     func::{FuncEntity, HostFuncEntity, Trampoline},
     instance::{DataAddr, ElemAddr, FuncAddr, GlobalAddr, HandleAndEntity, MemoryAddr, TableAddr},
     ir::{
@@ -82,12 +83,48 @@ pub fn compile_or_get_func_entry(
 }
 
 macro_rules! compile_or_get_func_entry {
-    ($state:expr, $func:expr) => {{
+    ($state:expr, $func:expr, $params:expr, $instance:expr, $caller_ip:expr) => {{
         match $crate::engine::executor::handler::utils::compile_or_get_func_entry($state, $func) {
             Ok((ip, len_local_slots, len_stack_slots)) => (ip, len_local_slots, len_stack_slots),
-            Err(error) => done!($state, DoneReason::error(error)),
+            Err(error) => {
+                return Control::Break(compile_func_entry_failed(
+                    $state, error, $func, $params, $instance, $caller_ip,
+                ));
+            }
         }
     }};
+}
+
+/// Halts execution because compiling the callee `func` of a call failed with `error`.
+///
+/// Running out of fuel pauses the call, so that resumption completes it.
+/// The other arguments are the ones of [`Stack::push_frame`], or of [`Stack::replace_frame`]
+/// if `caller_ip` is `None`.
+///
+/// [`Stack::push_frame`]: super::state::Stack::push_frame
+/// [`Stack::replace_frame`]: super::state::Stack::replace_frame
+#[cold]
+#[inline(never)]
+fn compile_func_entry_failed(
+    store: &mut PrunedStore,
+    error: Error,
+    func: &FuncEntry,
+    params: BoundedSlotSpan,
+    instance: Option<Inst>,
+    caller_ip: Option<Ip>,
+) -> Break {
+    let reason = match error.kind() {
+        ErrorKind::ResumableOutOfFuel(error) => {
+            if let Some(caller_ip) = caller_ip {
+                store.stack_mut().sync_ip(caller_ip);
+            }
+            let call = PausedCall::new(func, params, instance, caller_ip.is_none());
+            DoneReason::call_out_of_fuel(error.required_fuel(), call)
+        }
+        _ => DoneReason::error(error),
+    };
+    store.inner_mut().exec_mut().done_with(move || reason);
+    Break::WithReason
 }
 
 macro_rules! trap {
@@ -856,7 +893,8 @@ pub fn call_func_entry(
     func: &FuncEntry,
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
-    let (callee_ip, len_local_slots, len_stack_slots) = compile_or_get_func_entry!(store, func);
+    let (callee_ip, len_local_slots, len_stack_slots) =
+        compile_or_get_func_entry!(store, func, params, instance, Some(caller_ip));
     let callee_sp = store
         .stack_mut()
         .push_frame(
@@ -880,7 +918,8 @@ pub fn return_call_func_entry(
     func: &FuncEntry,
     instance: Option<Inst>,
 ) -> Control<(Ip, Sp), Break> {
-    let (callee_ip, len_local_slots, len_stack_slots) = compile_or_get_func_entry!(store, func);
+    let (callee_ip, len_local_slots, len_stack_slots) =
+        compile_or_get_func_entry!(store, func, params, instance, None);
     let callee_sp = store
         .stack_mut()
         .replace_frame(
