@@ -10,6 +10,7 @@ use wasmi::{
     Error,
     Extern,
     Func,
+    Global,
     Linker,
     Module,
     ResumableCall,
@@ -538,19 +539,32 @@ fn resumable_call_out_of_fuel_resume_on_other_store() {
 /// The callee `$helper` sits at table index 1 and returns its parameter 2. The decoy `$other`
 /// at table index 0 returns 1 so that a stale table index is caught. The table index is computed
 /// so that it lives in a register.
+///
+/// The callee `$imported` lives in the instance of [`lazy_callee_lib_wasm`], so that resuming it
+/// in the caller's instance is caught. After a non-tail call `main` adds 100, so that resuming it
+/// as a tail call is caught.
 fn lazy_callee_wasm(call_op: &str) -> String {
-    let body = "(drop (i32.add (i32.const 1) (i32.const 1)))\n".repeat(2_000);
+    let body = lazy_callee_body();
     let call = match call_op {
         "call" | "return_call" => format!("({call_op} $helper (i32.const 2))"),
+        "call_imported" | "return_call_imported" => {
+            let call_op = call_op.trim_end_matches("_imported");
+            format!("({call_op} $imported (i32.const 2))")
+        }
         "call_indirect" | "return_call_indirect" => {
             format!("({call_op} (type $t) (i32.const 2) (i32.add (local.get $i) (i32.const 1)))")
         }
         unknown => panic!("unknown call operator: {unknown}"),
     };
+    let call = match call_op.starts_with("return_") {
+        true => call,
+        false => format!("(i32.add {call} (i32.const 100))"),
+    };
     format!(
         r#"
         (module
             (type $t (func (param i32) (result i32)))
+            (import "lib" "helper" (func $imported (type $t)))
             (global $count (export "count") (mut i32) (i32.const 0))
             (table 2 2 funcref)
             (elem (i32.const 0) $other $helper)
@@ -568,9 +582,34 @@ fn lazy_callee_wasm(call_op: &str) -> String {
     )
 }
 
-/// Runs `main` with too little fuel to translate the callee, then resumes it
-/// until it finishes, granting the fuel the engine asks for each time.
-fn assert_lazy_callee_resumes(call_op: &str) {
+/// The module exporting the callee `$imported` of [`lazy_callee_wasm`].
+///
+/// `helper` reads its own instance's global, so that executing it with the caller's instance
+/// (and thus `main`'s `count`) is caught. The global is mutable so that it is not inlined.
+fn lazy_callee_lib_wasm() -> String {
+    let body = lazy_callee_body();
+    format!(
+        r#"
+        (module
+            (global $forty (mut i32) (i32.const 40))
+            (func (export "helper") (param i32) (result i32) (local $l i32)
+                {body}
+                (i32.add (local.get 0) (i32.add (local.get $l) (global.get $forty)))
+            )
+        )
+        "#
+    )
+}
+
+/// A function body that is too big to translate with the fuel of [`lazy_callee_setup`].
+fn lazy_callee_body() -> String {
+    "(drop (i32.add (i32.const 1) (i32.const 1)))\n".repeat(2_000)
+}
+
+/// Instantiates [`lazy_callee_wasm`] with too little fuel to translate its callee.
+///
+/// Returns its `main` function and `count` global.
+fn lazy_callee_setup(call_op: &str) -> (Store<()>, TypedFunc<i32, i32>, Global) {
     let mut config = Config::default();
     config.wasm_tail_call(true);
     config.consume_fuel(true);
@@ -578,20 +617,41 @@ fn assert_lazy_callee_resumes(call_op: &str) {
     let engine = Engine::new(&config);
     let mut store = <Store<()>>::new(&engine, ());
     store.set_fuel(10_000).unwrap();
+    let mut linker = <Linker<()>>::new(&engine);
+    let lib = Module::new(&engine, lazy_callee_lib_wasm()).unwrap();
+    let lib = linker.instantiate_and_start(&mut store, &lib).unwrap();
+    linker.instance(&mut store, "lib", lib).unwrap();
     let module = Module::new(&engine, lazy_callee_wasm(call_op)).unwrap();
-    let instance = <Linker<()>>::new(&engine)
-        .instantiate_and_start(&mut store, &module)
-        .unwrap();
+    let instance = linker.instantiate_and_start(&mut store, &module).unwrap();
     let main = instance.get_typed_func::<i32, i32>(&store, "main").unwrap();
     let count = instance.get_global(&store, "count").unwrap();
+    (store, main, count)
+}
 
-    let mut call = main.call_resumable(&mut store, 0).unwrap();
+/// Runs `main` with too little fuel to translate the callee, then resumes it
+/// until it finishes, granting the fuel the engine asks for each time.
+fn assert_lazy_callee_resumes(call_op: &str) {
+    let (mut store, main, count) = lazy_callee_setup(call_op);
+    let expected = match call_op.starts_with("return_") {
+        true => 42,
+        false => 142,
+    };
+    let call = main.call_resumable(&mut store, 0).unwrap();
+    // Resuming without more fuel must pause again, keeping the paused call.
+    let TypedResumableCall::OutOfFuel(invocation) = call else {
+        panic!("expected an out of fuel pause")
+    };
+    let required = invocation.required_fuel();
+    let mut call = invocation.resume(&mut store).unwrap();
+    let TypedResumableCall::OutOfFuel(invocation) = &call else {
+        panic!("expected another out of fuel pause")
+    };
+    assert_eq!(invocation.required_fuel(), required);
     let mut resumptions = 0;
     loop {
         match call {
             TypedResumableCall::Finished(result) => {
-                assert_eq!(result, 42);
-                assert!(resumptions > 0, "expected at least one out of fuel pause");
+                assert_eq!(result, expected);
                 assert_eq!(count.get(&store).i32(), Some(1));
                 return;
             }
@@ -620,6 +680,16 @@ fn resumable_out_of_fuel_translating_callee_of_return_call() {
 }
 
 #[test]
+fn resumable_out_of_fuel_translating_callee_of_call_imported() {
+    assert_lazy_callee_resumes("call_imported");
+}
+
+#[test]
+fn resumable_out_of_fuel_translating_callee_of_return_call_imported() {
+    assert_lazy_callee_resumes("return_call_imported");
+}
+
+#[test]
 fn resumable_out_of_fuel_translating_callee_of_call_indirect() {
     assert_lazy_callee_resumes("call_indirect");
 }
@@ -627,4 +697,14 @@ fn resumable_out_of_fuel_translating_callee_of_call_indirect() {
 #[test]
 fn resumable_out_of_fuel_translating_callee_of_return_call_indirect() {
     assert_lazy_callee_resumes("return_call_indirect");
+}
+
+#[test]
+fn out_of_fuel_translating_callee_traps_non_resumable_call() {
+    let (mut store, main, _count) = lazy_callee_setup("call");
+    let error = main.call(&mut store, 0).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::TrapCode(TrapCode::OutOfFuel)),
+        "expected an out of fuel trap but got: {error}"
+    );
 }
