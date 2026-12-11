@@ -718,12 +718,10 @@ fn out_of_fuel_translating_callee_traps_non_resumable_call() {
 ///
 /// `call_op` is either `call_indirect` or `return_call_indirect`.
 fn assert_resumable_host_trap_via_indirect_call(call_op: &str) {
-    let mut config = Config::default();
-    config.wasm_tail_call(true);
-    let engine = Engine::new(&config);
+    let engine = Engine::default();
     let mut store = <Store<()>>::new(&engine, ());
     let decoy = Func::wrap(&mut store, |_: i32| -> Result<i64, Error> {
-        panic!("called the wrong host function")
+        unreachable!("rejected by the indirect call signature check")
     });
     let host = Func::wrap(&mut store, |input: i32| -> Result<i32, Error> {
         Err(Error::i32_exit(input))
