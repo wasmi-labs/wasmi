@@ -1446,13 +1446,17 @@ fn bench_execute_indirect_calls(c: &mut Criterion) {
 }
 
 fn bench_execute_host_calls(c: &mut Criterion) {
-    bench_host_calls_for(c, "execute/call/host", include_bytes!("wat/host_calls.wat"));
+    bench_host_calls_for(
+        c,
+        "execute/call/host/flat",
+        include_bytes!("wat/host_calls.wat"),
+    );
 }
 
 fn bench_execute_indirect_host_calls(c: &mut Criterion) {
     bench_host_calls_for(
         c,
-        "execute/call/indirect-host",
+        "execute/call/host/indirect",
         include_bytes!("wat/indirect_host_calls.wat"),
     );
 }
