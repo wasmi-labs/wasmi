@@ -41,11 +41,11 @@ wasmi_c_api_macros = { version = "3.0.0", path = "crates/c_api/macro" }
 wasmi_fuzz = { version = "3.0.0", path = "crates/fuzz" }
 
 # wasm-tools dependencies
-wat = { version = "1.228.0", default-features = false }
-wast = { version = "228.0.0", default-features = false }
-wasmparser = { version = "0.228.0", default-features = false }
-wasm-smith = "0.228.0"
-wasmprinter = { version = "0.228.0", default-features = false }
+wat = { version = "1.264.0", default-features = false }
+wast = { version = "264.0.0", default-features = false }
+wasmparser = { version = "0.264.0", default-features = false }
+wasm-smith = "0.264.0"
+wasmprinter = { version = "0.264.0", default-features = false }
 
 # Wasmtime dependencies
 wasi-common = { version = "36.0.0", default-features = false }
