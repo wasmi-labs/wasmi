@@ -20,7 +20,7 @@ where
 {
     /// Creates a new Wasm to Wasmi bytecode function translator.
     pub fn new(
-        offset: impl Into<Option<usize>>,
+        offset: impl Into<Option<u64>>,
         bytes: &'parser [u8],
         translator: T,
     ) -> Result<Self, Error> {
@@ -61,7 +61,7 @@ where
     /// Finishes construction of the function and returns its reusable allocations.
     fn finish(
         mut self,
-        offset: usize,
+        offset: u64,
         finalize: impl FnOnce(CompiledFuncEntry),
     ) -> Result<T::Allocations, Error> {
         self.translator.update_pos(offset);
@@ -85,14 +85,14 @@ where
     /// Translates the Wasm operators of the Wasm function.
     ///
     /// Returns the offset of the `End` Wasm operator.
-    fn translate_operators(&mut self) -> Result<usize, Error> {
+    fn translate_operators(&mut self) -> Result<u64, Error> {
         let mut reader = self.func_body.get_operators_reader()?;
         while !reader.eof() {
             let pos = reader.original_position();
             self.translator.update_pos(pos);
             reader.visit_operator(&mut self.translator)??;
         }
-        reader.ensure_end()?;
+        reader.finish()?;
         Ok(reader.original_position())
     }
 }

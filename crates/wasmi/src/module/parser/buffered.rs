@@ -117,9 +117,11 @@ impl ModuleParser {
                 Payload::DataCountSection { count, range } => {
                     self.process_data_count(count, range, module)
                 }
-                Payload::CodeSectionStart { count, range, size } => {
-                    self.process_code_start(count, range, size)
-                }
+                Payload::CodeSectionStart {
+                    count,
+                    unchecked_range: range,
+                    size,
+                } => self.process_code_start(count, range, size),
                 Payload::CodeSectionEntry(func_body) => {
                     let bytes = func_body.as_bytes();
                     self.process_code_entry(func_body, bytes, module)

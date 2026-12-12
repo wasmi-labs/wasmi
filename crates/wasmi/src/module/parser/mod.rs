@@ -72,7 +72,7 @@ impl ModuleParser {
     }
 
     /// Processes the end of the Wasm binary.
-    fn process_end(&mut self, offset: usize) -> Result<(), Error> {
+    fn process_end(&mut self, offset: u64) -> Result<(), Error> {
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
             // This only checks if the number of code section entries and data segments match
@@ -88,7 +88,7 @@ impl ModuleParser {
         &mut self,
         num: u16,
         encoding: Encoding,
-        range: Range<usize>,
+        range: Range<u64>,
     ) -> Result<(), Error> {
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -157,7 +157,7 @@ impl ModuleParser {
             validator.import_section(&section)?;
         }
         let imports = section
-            .into_iter()
+            .into_imports()
             .map(|import| import.map(Import::from).map_err(Error::from));
         module.push_imports(imports)?;
         Ok(())
@@ -327,7 +327,7 @@ impl ModuleParser {
     fn process_start(
         &mut self,
         func: u32,
-        range: Range<usize>,
+        range: Range<u64>,
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
         #[cfg(feature = "validate")]
@@ -386,7 +386,7 @@ impl ModuleParser {
     fn process_data_count(
         &mut self,
         count: u32,
-        range: Range<usize>,
+        range: Range<u64>,
         builder: &mut ModuleBuilder,
     ) -> Result<(), Error> {
         if let Some(limit) = self.engine.config().get_enforced_limits().max_data_segments
@@ -453,7 +453,7 @@ impl ModuleParser {
     fn process_code_start(
         &mut self,
         count: u32,
-        range: Range<usize>,
+        range: Range<u64>,
         size: u32,
     ) -> Result<(), Error> {
         let enforced_limits = self.engine.config().get_enforced_limits();
@@ -478,7 +478,7 @@ impl ModuleParser {
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
-            validator.code_section_start(count, &range)?;
+            validator.code_section_start(&range)?;
         }
         Ok(())
     }
