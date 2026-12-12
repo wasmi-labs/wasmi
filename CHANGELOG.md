@@ -28,6 +28,10 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Thanks to [9il](https://github.com/9il) for raising the issue and providing a benchmark! [#2168]
 - Reduced the memory usage of `Module`s with active data segments by reserving the exact number of bytes needed. [#2174]
   - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for implementing the improvement!
+- Updated `wasm-tools` dependencies from v228 to v264. [#2161]
+  - Validation is stricter, e.g. passive data segments and the data count section require `bulk-memory`
+    and function bodies larger than 7,654,321 bytes are rejected.
+  - Validation now accepts up to 100,000 tables per module, up from 100.
 
 ### Fixed
 
@@ -36,6 +40,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Fixed undefined behavior in `wasmi_ir`'s `Decode` impl for `[T; N]` if `T` has drop glue. [#2165]
   - Wasmi itself was not affected since all its decoded array items are `Copy`.
   - Thanks to [Kyuwon Cho](https://github.com/ChoKyuWon) for reporting the issue!
+- Fixed a panic when a function body has operators after its final `end`. [#2161]
+  - Thanks to [svailsa](https://github.com/svailsa) for reporting the bug!
 
 ### Internal
 
@@ -43,6 +49,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
+[#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
 [#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
 [#2167]: https://github.com/wasmi-labs/wasmi/pull/2167
 [#2168]: https://github.com/wasmi-labs/wasmi/pull/2168
