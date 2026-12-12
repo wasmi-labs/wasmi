@@ -338,7 +338,7 @@ fn bench_translate_case_best(c: &mut Criterion) {
     c.bench_function("translate/case/best", |b| {
         static WASM: OnceLock<Vec<u8>> = OnceLock::new();
         let wasm = WASM.get_or_init(|| {
-            let mul_adds = Generator(1_000_000);
+            let mul_adds = Generator(750_000);
             let wat = format!(
                 "\
                 (module
@@ -358,7 +358,7 @@ fn bench_translate_case_best(c: &mut Criterion) {
             "
             );
             let wasm = wat2wasm(wat.as_bytes());
-            assert_eq!(wasm.len(), 10_000_085);
+            assert_eq!(wasm.len(), 7_500_085);
             wasm
         });
         b.iter_with_large_drop(|| {
@@ -402,7 +402,7 @@ fn bench_translate_case_worst_stackbomb_small(c: &mut Criterion) {
         let wasm = WASM.get_or_init(|| {
             let func_body = WasmCompileStackBomb {
                 locals,
-                repetitions: 2_500_000,
+                repetitions: 1_875_000,
             };
             let wat = format!(
                 "\
@@ -414,7 +414,7 @@ fn bench_translate_case_worst_stackbomb_small(c: &mut Criterion) {
             "
             );
             let wasm = wat2wasm(wat.as_bytes());
-            assert_eq!(wasm.len(), 10_000_090);
+            assert_eq!(wasm.len(), 7_500_090);
             wasm
         });
         b.iter_with_large_drop(|| {
@@ -432,7 +432,7 @@ fn bench_translate_case_worst_stackbomb_big(c: &mut Criterion) {
         let wasm = WASM.get_or_init(|| {
             let func_body = WasmCompileStackBomb {
                 locals,
-                repetitions: 2_000_000,
+                repetitions: 1_250_000,
             };
             let wat = format!(
                 "\
@@ -444,7 +444,7 @@ fn bench_translate_case_worst_stackbomb_big(c: &mut Criterion) {
             "
             );
             let wasm = wat2wasm(wat.as_bytes());
-            assert_eq!(wasm.len(), 11_988_715);
+            assert_eq!(wasm.len(), 7_507_915);
             wasm
         });
         b.iter_with_large_drop(|| {
