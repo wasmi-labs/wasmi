@@ -10,6 +10,12 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 ## Unreleased
 
+### Changed
+
+- Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.93. [#2159]
+
+[#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
+
 ## `2.0.6` - 2026/12/11
 
 ### Added
