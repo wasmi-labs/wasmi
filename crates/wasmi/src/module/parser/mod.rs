@@ -119,17 +119,17 @@ impl ModuleParser {
         let func_types = section.into_iter().map(|result| {
             let ty = result?.into_types().next().unwrap();
             let func_ty = ty.unwrap_func();
-            if let Some(limit) = limits.max_params {
-                if func_ty.params().len() > limit {
-                    return Err(Error::from(EnforcedLimitsError::TooManyParameters {
-                        limit,
-                    }));
-                }
+            if let Some(limit) = limits.max_params
+                && func_ty.params().len() > limit
+            {
+                return Err(Error::from(EnforcedLimitsError::TooManyParameters {
+                    limit,
+                }));
             }
-            if let Some(limit) = limits.max_results {
-                if func_ty.results().len() > limit {
-                    return Err(Error::from(EnforcedLimitsError::TooManyResults { limit }));
-                }
+            if let Some(limit) = limits.max_results
+                && func_ty.results().len() > limit
+            {
+                return Err(Error::from(EnforcedLimitsError::TooManyResults { limit }));
             }
             Ok(FuncType::from_wasmparser(func_ty))
         });
@@ -177,10 +177,10 @@ impl ModuleParser {
         section: FunctionSectionReader,
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
-        if let Some(limit) = self.engine.config().get_enforced_limits().max_functions {
-            if section.count() > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyFunctions { limit }));
-            }
+        if let Some(limit) = self.engine.config().get_enforced_limits().max_functions
+            && section.count() > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyFunctions { limit }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -207,10 +207,10 @@ impl ModuleParser {
         section: TableSectionReader,
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
-        if let Some(limit) = self.engine.config().get_enforced_limits().max_tables {
-            if section.count() > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyTables { limit }));
-            }
+        if let Some(limit) = self.engine.config().get_enforced_limits().max_tables
+            && section.count() > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyTables { limit }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -241,10 +241,10 @@ impl ModuleParser {
         section: MemorySectionReader,
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
-        if let Some(limit) = self.engine.config().get_enforced_limits().max_memories {
-            if section.count() > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyMemories { limit }));
-            }
+        if let Some(limit) = self.engine.config().get_enforced_limits().max_memories
+            && section.count() > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyMemories { limit }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -271,10 +271,10 @@ impl ModuleParser {
         section: GlobalSectionReader,
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
-        if let Some(limit) = self.engine.config().get_enforced_limits().max_globals {
-            if section.count() > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyGlobals { limit }));
-            }
+        if let Some(limit) = self.engine.config().get_enforced_limits().max_globals
+            && section.count() > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyGlobals { limit }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -360,12 +360,11 @@ impl ModuleParser {
             .config()
             .get_enforced_limits()
             .max_element_segments
+            && section.count() > limit
         {
-            if section.count() > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyElementSegments {
-                    limit,
-                }));
-            }
+            return Err(Error::from(EnforcedLimitsError::TooManyElementSegments {
+                limit,
+            }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -390,12 +389,12 @@ impl ModuleParser {
         range: Range<usize>,
         builder: &mut ModuleBuilder,
     ) -> Result<(), Error> {
-        if let Some(limit) = self.engine.config().get_enforced_limits().max_data_segments {
-            if count > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyDataSegments {
-                    limit,
-                }));
-            }
+        if let Some(limit) = self.engine.config().get_enforced_limits().max_data_segments
+            && count > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyDataSegments {
+                limit,
+            }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -419,12 +418,12 @@ impl ModuleParser {
         section: DataSectionReader,
         builder: &mut ModuleBuilder,
     ) -> Result<(), Error> {
-        if let Some(limit) = self.engine.config().get_enforced_limits().max_data_segments {
-            if section.count() > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyDataSegments {
-                    limit,
-                }));
-            }
+        if let Some(limit) = self.engine.config().get_enforced_limits().max_data_segments
+            && section.count() > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyDataSegments {
+                limit,
+            }));
         }
         #[cfg(feature = "validate")]
         if let Some(validator) = &mut self.validator {
@@ -458,22 +457,22 @@ impl ModuleParser {
         size: u32,
     ) -> Result<(), Error> {
         let enforced_limits = self.engine.config().get_enforced_limits();
-        if let Some(limit) = enforced_limits.max_functions {
-            if count > limit {
-                return Err(Error::from(EnforcedLimitsError::TooManyFunctions { limit }));
-            }
+        if let Some(limit) = enforced_limits.max_functions
+            && count > limit
+        {
+            return Err(Error::from(EnforcedLimitsError::TooManyFunctions { limit }));
         }
-        if let Some(limit) = enforced_limits.min_avg_bytes_per_function {
-            if size >= limit.req_funcs_bytes {
-                // Note: `count` is 0 for malformed code sections; validation rejects those later.
-                if let Some(avg) = size.checked_div(count) {
-                    let limit = limit.min_avg_bytes_per_function;
-                    if avg < limit {
-                        return Err(Error::from(EnforcedLimitsError::MinAvgBytesPerFunction {
-                            limit,
-                            avg,
-                        }));
-                    }
+        if let Some(limit) = enforced_limits.min_avg_bytes_per_function
+            && size >= limit.req_funcs_bytes
+        {
+            // Note: `count` is 0 for malformed code sections; validation rejects those later.
+            if let Some(avg) = size.checked_div(count) {
+                let limit = limit.min_avg_bytes_per_function;
+                if avg < limit {
+                    return Err(Error::from(EnforcedLimitsError::MinAvgBytesPerFunction {
+                        limit,
+                        avg,
+                    }));
                 }
             }
         }
@@ -551,10 +550,10 @@ impl ModuleParser {
     /// Process an unexpected, unsupported or malformed Wasm module section payload.
     fn process_invalid_payload(&mut self, payload: Payload<'_>) -> Result<(), Error> {
         #[cfg(feature = "validate")]
-        if let Some(validator) = &mut self.validator {
-            if let Err(error) = validator.payload(&payload) {
-                return Err(Error::from(error));
-            }
+        if let Some(validator) = &mut self.validator
+            && let Err(error) = validator.payload(&payload)
+        {
+            return Err(Error::from(error));
         }
         panic!(
             "encountered unsupported, unexpected or malformed Wasm payload: {:?}",
