@@ -13,8 +13,18 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 ### Changed
 
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.93. [#2159]
+- Updated `wasm-tools` dependencies from v228 to v264. [#2161]
+  - Validation is stricter, e.g. passive data segments and the data count section require `bulk-memory`
+    and function bodies larger than 7,654,321 bytes are rejected.
+  - Validation now accepts up to 100,000 tables per module, up from 100.
+
+### Fixed
+
+- Fixed a panic when a function body has operators after its final `end`. [#2161]
+  - Thanks to [svailsa](https://github.com/svailsa) for reporting the bug!
 
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
+[#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
 
 ## `2.0.6` - 2026/12/11
 
