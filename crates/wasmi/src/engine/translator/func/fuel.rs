@@ -2,6 +2,7 @@ use crate::{
     Error,
     engine::{CompiledFuncEntry, WasmOperator, WasmTranslator, translator::FuncTranslator},
 };
+use alloc::vec::Vec;
 use wasmparser::{VisitOperator, WasmFeatures};
 
 macro_rules! impl_visit_operator_for_fuel_metering {
@@ -16,6 +17,10 @@ macro_rules! impl_visit_operator_for_fuel_metering {
     };
     ( @bulk_memory $($rest:tt)* ) => {
         impl_visit_operator_for_fuel_metering!(@@supported $($rest)*);
+    };
+    ( @reference_types TypedSelectMulti $($rest:tt)* ) => {
+        // Note: multi-value `select` is invalid Wasm.
+        impl_visit_operator_for_fuel_metering!(@unsupported TypedSelectMulti $($rest)*);
     };
     ( @reference_types $($rest:tt)* ) => {
         impl_visit_operator_for_fuel_metering!(@@supported $($rest)*);
@@ -110,7 +115,7 @@ impl<'a> WasmTranslator<'a> for FuelMeteringFuncTranslator {
     }
 
     #[inline]
-    fn update_pos(&mut self, pos: usize) {
+    fn update_pos(&mut self, pos: u64) {
         self.0.update_pos(pos)
     }
 

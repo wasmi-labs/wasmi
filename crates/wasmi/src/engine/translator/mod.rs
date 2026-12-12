@@ -21,6 +21,7 @@ use crate::{
     engine::EngineFunc,
     module::{FuncIdx, ModuleHeader},
 };
+use alloc::vec::Vec;
 use core::{fmt, mem};
 #[cfg(feature = "validate")]
 use wasmparser::{BinaryReaderError, FuncValidatorAllocations};
@@ -34,7 +35,7 @@ type FuncValidator = wasmparser::FuncValidator<wasmparser::ValidatorResources>;
 #[cfg(feature = "validate")]
 pub struct ValidatingFuncTranslator<T> {
     /// The current position in the Wasm binary while parsing operators.
-    pos: usize,
+    pos: u64,
     /// The Wasm function validator.
     validator: FuncValidator,
     /// The chosen function translator.
@@ -139,7 +140,7 @@ pub trait WasmTranslator<'parser>:
     /// # Note
     ///
     /// This information is mainly required for properly locating translation errors.
-    fn update_pos(&mut self, pos: usize);
+    fn update_pos(&mut self, pos: u64);
 
     /// Finishes constructing the Wasm function translation.
     ///
@@ -162,7 +163,7 @@ impl<T> ValidatingFuncTranslator<T> {
     }
 
     /// Returns the current position within the Wasm binary while parsing operators.
-    fn current_pos(&self) -> usize {
+    fn current_pos(&self) -> u64 {
         self.pos
     }
 
@@ -216,16 +217,11 @@ where
         Ok(())
     }
 
-    fn update_pos(&mut self, pos: usize) {
+    fn update_pos(&mut self, pos: u64) {
         self.pos = pos;
     }
 
-    fn finish(
-        mut self,
-        finalize: impl FnOnce(CompiledFuncEntry),
-    ) -> Result<Self::Allocations, Error> {
-        let pos = self.current_pos();
-        self.validator.finish(pos)?;
+    fn finish(self, finalize: impl FnOnce(CompiledFuncEntry)) -> Result<Self::Allocations, Error> {
         let translation = self.translator.finish(finalize)?;
         let validation = self.validator.into_allocations();
         let allocations = ReusableAllocations {
@@ -262,6 +258,10 @@ macro_rules! impl_visit_operator {
     };
     ( @bulk_memory $($rest:tt)* ) => {
         impl_visit_operator!(@@supported $($rest)*);
+    };
+    ( @reference_types TypedSelectMulti $($rest:tt)* ) => {
+        // Note: multi-value `select` is invalid Wasm.
+        impl_visit_operator!(@unsupported TypedSelectMulti $($rest)*);
     };
     ( @reference_types $($rest:tt)* ) => {
         impl_visit_operator!(@@supported $($rest)*);
@@ -479,7 +479,7 @@ impl WasmTranslator<'_> for LazyFuncTranslator {
     }
 
     #[inline]
-    fn update_pos(&mut self, _pos: usize) {}
+    fn update_pos(&mut self, _pos: u64) {}
 
     #[inline]
     fn finish(self, _finalize: impl FnOnce(CompiledFuncEntry)) -> Result<Self::Allocations, Error> {

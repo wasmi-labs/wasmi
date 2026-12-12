@@ -85,6 +85,9 @@ impl From<wasmparser::Import<'_>> for Import {
             TypeRef::Tag(tag) => panic!(
                 "wasmi does not support the `exception-handling` Wasm proposal but found: {tag:?}"
             ),
+            TypeRef::FuncExact(ty) => panic!(
+                "wasmi does not support the `custom-descriptors` Wasm proposal but found: {ty:?}"
+            ),
         };
         Self::new(import.module, import.name, kind)
     }

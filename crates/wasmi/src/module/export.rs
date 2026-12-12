@@ -97,6 +97,9 @@ impl ExternIdx {
             wasmparser::ExternalKind::Tag => {
                 panic!("wasmi does not support the `exception-handling` Wasm proposal")
             }
+            wasmparser::ExternalKind::FuncExact => {
+                panic!("wasmi does not support the `custom-descriptors` Wasm proposal")
+            }
         }
     }
 }
