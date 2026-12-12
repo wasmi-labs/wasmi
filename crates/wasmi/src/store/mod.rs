@@ -127,10 +127,10 @@ impl<T> Store<T> {
     /// Returns `true` if it is possible to create `additional` more instances in the [`Store`].
     pub(crate) fn can_create_more_instances(&mut self, additional: usize) -> bool {
         let (inner, mut limiter) = self.store_inner_and_resource_limiter_ref();
-        if let Some(limiter) = limiter.as_resource_limiter() {
-            if inner.len_instances().saturating_add(additional) > limiter.instances() {
-                return false;
-            }
+        if let Some(limiter) = limiter.as_resource_limiter()
+            && inner.len_instances().saturating_add(additional) > limiter.instances()
+        {
+            return false;
         }
         true
     }
@@ -138,10 +138,10 @@ impl<T> Store<T> {
     /// Returns `true` if it is possible to create `additional` more linear memories in the [`Store`].
     pub(crate) fn can_create_more_memories(&mut self, additional: usize) -> bool {
         let (inner, mut limiter) = self.store_inner_and_resource_limiter_ref();
-        if let Some(limiter) = limiter.as_resource_limiter() {
-            if inner.len_memories().saturating_add(additional) > limiter.memories() {
-                return false;
-            }
+        if let Some(limiter) = limiter.as_resource_limiter()
+            && inner.len_memories().saturating_add(additional) > limiter.memories()
+        {
+            return false;
         }
         true
     }
@@ -149,10 +149,10 @@ impl<T> Store<T> {
     /// Returns `true` if it is possible to create `additional` more tables in the [`Store`].
     pub(crate) fn can_create_more_tables(&mut self, additional: usize) -> bool {
         let (inner, mut limiter) = self.store_inner_and_resource_limiter_ref();
-        if let Some(limiter) = limiter.as_resource_limiter() {
-            if inner.len_tables().saturating_add(additional) > limiter.tables() {
-                return false;
-            }
+        if let Some(limiter) = limiter.as_resource_limiter()
+            && inner.len_tables().saturating_add(additional) > limiter.tables()
+        {
+            return false;
         }
         true
     }

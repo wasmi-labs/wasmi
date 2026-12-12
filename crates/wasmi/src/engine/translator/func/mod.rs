@@ -1453,11 +1453,11 @@ impl FuncTranslator {
     /// - This does not unstage or drop the staged [`Op`], nor does it encode the fused [`Op`].
     /// - This only returns the resulting fused [`Op`] if any for later consideration.
     fn fused_local_set(&self, result: Slot, input: Operand) -> Result<Option<Op>, Error> {
-        if let ResolvedOperand::Reg(_) = self.resolve_operand::<TypedRawVal>(input)? {
-            if let Some(fused_op) = self.fuse_copy_sr(result, input.ty()) {
-                // The staged operator can be fused with a `copy_sr` operator.
-                return Ok(Some(fused_op));
-            }
+        if let ResolvedOperand::Reg(_) = self.resolve_operand::<TypedRawVal>(input)?
+            && let Some(fused_op) = self.fuse_copy_sr(result, input.ty())
+        {
+            // The staged operator can be fused with a `copy_sr` operator.
+            return Ok(Some(fused_op));
         }
         let Some(mut staged) = self.instrs.peek_staged() else {
             // Cannot replace result if no staged operator exists.
@@ -1907,10 +1907,10 @@ impl FuncTranslator {
             return self.translate_binary_consteval(lhs, rhs, vt.consteval);
         }
         let (l, r) = ResolvedOperand::sort(l, r);
-        if let (_, ResolvedOperand::Immediate(rhs)) = (l, r) {
-            if opt_rhs_imm(self, lhs, rhs)? {
-                return Ok(());
-            }
+        if let (_, ResolvedOperand::Immediate(rhs)) = (l, r)
+            && opt_rhs_imm(self, lhs, rhs)?
+        {
+            return Ok(());
         }
         let operator = match (l, r) {
             (ResolvedOperand::Reg(_), ResolvedOperand::Reg(_)) => match (vt.op_rrr)() {
@@ -1975,10 +1975,10 @@ impl FuncTranslator {
         if let (ResolvedOperand::Immediate(lhs), ResolvedOperand::Immediate(rhs)) = (l, r) {
             return self.translate_binary_consteval(lhs, rhs, vt.consteval);
         }
-        if let (_, ResolvedOperand::Immediate(rhs)) = (l, r) {
-            if opt_rhs_imm(self, lhs, rhs)? {
-                return Ok(());
-            }
+        if let (_, ResolvedOperand::Immediate(rhs)) = (l, r)
+            && opt_rhs_imm(self, lhs, rhs)?
+        {
+            return Ok(());
         }
         let operator = match (l, r) {
             (ResolvedOperand::Reg(_), ResolvedOperand::Reg(_)) => match (vt.op_rrr)() {
@@ -2330,12 +2330,12 @@ impl FuncTranslator {
             // All negatable instructions have a single result register.
             return Ok(None);
         };
-        if let ir::Location::Slot(result_slot) = staged_result {
-            if matches!(self.layout.stack_space(result_slot), StackSpace::Local) {
-                // The staged operator stores its result into a local variable which
-                // is an observable side effect that must not be fused.
-                return Ok(None);
-            }
+        if let ir::Location::Slot(result_slot) = staged_result
+            && matches!(self.layout.stack_space(result_slot), StackSpace::Local)
+        {
+            // The staged operator stores its result into a local variable which
+            // is an observable side effect that must not be fused.
+            return Ok(None);
         }
         match (staged_result, condition) {
             (ir::Location::Reg(ValType::I64), Location::Reg(_)) => {}

@@ -81,10 +81,10 @@ impl Memory {
         };
         let max_size = Self::clipped_maximum_size_in_bytes(memory_type);
 
-        if let Some(limiter) = limiter.as_resource_limiter() {
-            if !limiter.memory_growing(0, min_size, max_size)? {
-                return Err(MemoryError::ResourceLimiterDeniedAllocation);
-            }
+        if let Some(limiter) = limiter.as_resource_limiter()
+            && !limiter.memory_growing(0, min_size, max_size)?
+        {
+            return Err(MemoryError::ResourceLimiterDeniedAllocation);
         }
 
         let bytes = match make_buffer(min_size) {
@@ -211,10 +211,10 @@ impl Memory {
         }
         // Growing past the declared maximum always fails, but the `ResourceLimiter` is told,
         // as it is for tables.
-        if let Some(maximum_size) = self.memory_type.maximum() {
-            if desired_size > maximum_size {
-                return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
-            }
+        if let Some(maximum_size) = self.memory_type.maximum()
+            && desired_size > maximum_size
+        {
+            return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
         }
 
         // Optionally check if there is enough fuel for the operation.

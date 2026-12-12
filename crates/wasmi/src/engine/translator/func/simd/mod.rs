@@ -268,11 +268,11 @@ impl FuncTranslator {
             return self.translate_trap(TrapCode::MemoryOutOfBounds);
         };
         let ptr = self.resolve_operand_as_index(ptr_opd, memory)?;
-        if let ResolvedOperand::Immediate(ptr) = ptr {
-            if self.effective_address(memory, ptr, offset).is_none() {
-                // Case: `ptr` is statically known to be out-of-bounds.
-                return self.translate_trap(TrapCode::MemoryOutOfBounds);
-            }
+        if let ResolvedOperand::Immediate(ptr) = ptr
+            && self.effective_address(memory, ptr, offset).is_none()
+        {
+            // Case: `ptr` is statically known to be out-of-bounds.
+            return self.translate_trap(TrapCode::MemoryOutOfBounds);
         }
         let ptr_loc = match ptr {
             ResolvedOperand::Reg(ty) => Location::Reg(ty),
@@ -399,14 +399,14 @@ impl FuncTranslator {
             return self.translate_trap(TrapCode::MemoryOutOfBounds);
         };
         let ptr = self.copy_immediate_to_slot(ptr)?;
-        if self.is_default_memory(memory) {
-            if let Some(offset16) = Offset16::new(offset) {
-                self.push_instr(match ptr {
-                    Location::Reg(_) => op_rs_mem0_offset16(offset16, v128, lane),
-                    Location::Slot(ptr) => op_ss_mem0_offset16(ptr, offset16, v128, lane),
-                })?;
-                return Ok(());
-            }
+        if self.is_default_memory(memory)
+            && let Some(offset16) = Offset16::new(offset)
+        {
+            self.push_instr(match ptr {
+                Location::Reg(_) => op_rs_mem0_offset16(offset16, v128, lane),
+                Location::Slot(ptr) => op_ss_mem0_offset16(ptr, offset16, v128, lane),
+            })?;
+            return Ok(());
         }
         let memory_addr = self.memory_addr(memarg.memory)?;
         self.push_instr(match ptr {

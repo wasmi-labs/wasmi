@@ -39,10 +39,10 @@ impl Table {
             return Err(TableError::MinimumSizeOverflow);
         };
         let max_size = Self::clipped_maximum(ty);
-        if let Some(limiter) = limiter.as_resource_limiter() {
-            if !limiter.table_growing(0, min_size, max_size)? {
-                return Err(TableError::ResourceLimiterDeniedAllocation);
-            }
+        if let Some(limiter) = limiter.as_resource_limiter()
+            && !limiter.table_growing(0, min_size, max_size)?
+        {
+            return Err(TableError::ResourceLimiterDeniedAllocation);
         }
         let mut elements = Vec::new();
         if elements.try_reserve(min_size).is_err() {
@@ -170,10 +170,10 @@ impl Table {
         let maximum = Self::clipped_maximum(self.ty);
 
         // ResourceLimiter gets first look at the request.
-        if let Some(limiter) = limiter.as_resource_limiter() {
-            if !limiter.table_growing(current, desired, maximum)? {
-                return Err(TableError::GrowOutOfBounds);
-            }
+        if let Some(limiter) = limiter.as_resource_limiter()
+            && !limiter.table_growing(current, desired, maximum)?
+        {
+            return Err(TableError::GrowOutOfBounds);
         }
         let notify_limiter =
             |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {
@@ -182,10 +182,10 @@ impl Table {
                 }
                 Err(error)
             };
-        if let Some(maximum) = maximum {
-            if desired > maximum {
-                return notify_limiter(limiter, TableError::GrowOutOfBounds);
-            }
+        if let Some(maximum) = maximum
+            && desired > maximum
+        {
+            return notify_limiter(limiter, TableError::GrowOutOfBounds);
         }
         if let Some(fuel) = fuel {
             match fuel.consume_fuel(|costs| costs.fuel_for_copying_values::<RawRef>(delta)) {
