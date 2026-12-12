@@ -97,7 +97,7 @@ use crate::{
 };
 use alloc::vec::Vec;
 use core::{convert::identity, mem};
-use wasmparser::{MemArg, WasmFeatures};
+use wasmparser::{MemArg, MemArgTarget, WasmFeatures};
 
 /// Type concerned with translating from Wasm bytecode to Wasmi bytecode.
 #[derive(Debug)]
@@ -193,7 +193,7 @@ impl WasmTranslator<'_> for FuncTranslator {
         Ok(())
     }
 
-    fn update_pos(&mut self, _pos: usize) {}
+    fn update_pos(&mut self, _pos: u64) {}
 
     fn finish(
         mut self,
@@ -2519,7 +2519,7 @@ impl FuncTranslator {
         let Some(ptr) = ptr.filter_map(|ptr| self.effective_address(memory, ptr, offset)) else {
             return Ok(Op::trap(TrapCode::MemoryOutOfBounds));
         };
-        let memory_addr = self.memory_addr(memarg.memory)?;
+        let memory_addr = self.memory_addr(Self::memarg_memory(memarg))?;
         let op = match ptr {
             ResolvedOperand::Reg(_) => (vt.op_rr)(offset, memory_addr),
             ResolvedOperand::Slot(ptr) => (vt.op_rs)(ptr, offset, memory_addr),
@@ -2604,7 +2604,7 @@ impl FuncTranslator {
         if let Some(op) = self.choose_store_mem0_offset16_op_vt(vt, ptr, offset, memory, value)? {
             return Ok(op);
         }
-        let memory_addr = self.memory_addr(memarg.memory)?;
+        let memory_addr = self.memory_addr(Self::memarg_memory(memarg))?;
         let resolved_value = self.resolve_operand::<TypedRawVal>(value)?;
         let op = match (ptr, resolved_value) {
             (Opd::Reg(_), Opd::Reg(_)) => match (vt.store_rr)(offset, memory_addr) {
@@ -2686,11 +2686,21 @@ impl FuncTranslator {
     ///
     /// If the [`MemArg`] offset is not 32-bit.
     fn decode_memarg(memarg: MemArg) -> Result<Option<(ir::MemoryAddr, Offset)>, Error> {
-        let memory = ir::MemoryAddr::try_from(memarg.memory)?;
+        let memory = ir::MemoryAddr::try_from(Self::memarg_memory(memarg))?;
         let Some(offset) = Offset::new(memarg.offset) else {
             return Ok(None);
         };
         Ok(Some((memory, offset)))
+    }
+
+    /// Returns the linear memory index of the [`MemArg`].
+    fn memarg_memory(memarg: MemArg) -> u32 {
+        match memarg.target {
+            MemArgTarget::Memory(index) => index,
+            MemArgTarget::Array(_) => {
+                panic!("wasmi does not support the `multibyte-array-access` Wasm proposal")
+            }
+        }
     }
 
     /// Returns the effective address `ptr+offset` if it is valid.

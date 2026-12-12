@@ -120,6 +120,7 @@ impl Arbitrary<'_> for FuzzSmithConfig {
             threads_enabled: false,
             tail_call_enabled: true,
             gc_enabled: false,
+            compact_imports_enabled: false,
             allow_floats: true,
             canonicalize_nans: false,
             export_everything: false,
