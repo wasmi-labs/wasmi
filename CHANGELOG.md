@@ -14,7 +14,14 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.93. [#2159]
 
+### Fixed
+
+- Fixed undefined behavior in `wasmi_ir`'s `Decode` impl for `[T; N]` if `T` has drop glue. [#2165]
+  - Wasmi itself was not affected since all its decoded array items are `Copy`.
+  - Thanks to [Kyuwon Cho](https://github.com/ChoKyuWon) for reporting the issue!
+
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
+[#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
 
 ## `2.0.6` - 2026/12/11
 

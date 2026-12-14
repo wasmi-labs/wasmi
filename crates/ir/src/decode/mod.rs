@@ -240,12 +240,13 @@ impl<const N: usize, T: Decode> Decode for [T; N] {
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let mut array = <MaybeUninit<[T; N]>>::uninit();
-        // Safety: we are going to decode and initialize all array items and won't read any.
-        let items = unsafe { &mut *array.as_mut_ptr() };
+        // TODO: use `AsMut<[MaybeUninit<T>; N]>` once Wasmi's MSRV is >= 1.95.
+        // Safety: `MaybeUninit<[T; N]>` and `[MaybeUninit<T>; N]` have the same layout.
+        let items = unsafe { &mut *array.as_mut_ptr().cast::<[MaybeUninit<T>; N]>() };
         for item in items {
-            *item = <T as Decode>::decode(decoder)?;
+            item.write(<T as Decode>::decode(decoder)?);
         }
-        // Safety: we have decoded and thus initialized all array items.
+        // Safety: we have decoded and thus initialized all array items successfully.
         let array = unsafe { array.assume_init() };
         Ok(array)
     }
