@@ -23,29 +23,17 @@ where
     T: Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let components = fmt::from_fn(|f| {
+            let components = self
+                .components
+                .iter()
+                .enumerate()
+                .filter_map(|(n, component)| component.as_ref().map(|c| (n, c)));
+            f.debug_map().entries(components).finish()
+        });
         f.debug_struct("ComponentVec")
-            .field("components", &DebugComponents(&self.components))
+            .field("components", &components)
             .finish()
-    }
-}
-
-struct DebugComponents<'a, T>(&'a [Option<T>]);
-
-impl<T> Debug for DebugComponents<'_, T>
-where
-    T: Debug,
-{
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut map = f.debug_map();
-        let components = self
-            .0
-            .iter()
-            .enumerate()
-            .filter_map(|(n, component)| component.as_ref().map(|c| (n, c)));
-        for (key, component) in components {
-            map.entry(&key, component);
-        }
-        map.finish()
     }
 }
 
