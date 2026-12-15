@@ -11,7 +11,7 @@ use crate::{
     handle::Handle,
     store::AsStoreId,
 };
-use core::{convert::identity, fmt, marker::PhantomData, mem};
+use core::{convert::identity, fmt, marker::PhantomData};
 
 /// A single 64-bit cell of the value stack.
 ///
