@@ -22,7 +22,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 ### Internal
 
-- Replaced workarounds with Rust standard library APIs stabilized up to Rust 1.93. [#2167]
+- Make use of Rust standard library APIs stabilized up to Rust 1.93. [#2167]
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
