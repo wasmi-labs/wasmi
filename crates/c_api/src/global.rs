@@ -115,10 +115,7 @@ pub unsafe extern "C" fn wasm_global_type(g: &wasm_global_t) -> Box<wasm_globalt
 pub unsafe extern "C" fn wasm_global_get(g: &mut wasm_global_t, out: &mut MaybeUninit<wasm_val_t>) {
     unsafe {
         let global = g.global();
-        crate::initialize(
-            out,
-            wasm_val_t::from(global.get(g.inner.store.context_mut())),
-        );
+        out.write(wasm_val_t::from(global.get(g.inner.store.context_mut())));
     }
 }
 

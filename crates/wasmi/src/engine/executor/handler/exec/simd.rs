@@ -13,7 +13,7 @@ use crate::{
     },
     store::PrunedStore,
 };
-use core::convert::identity;
+use core::{convert::identity, hint};
 
 macro_rules! execution_handler_for_v128_select {
     ( $(fn $snake_name:ident($camel_name:ident));* $(;)? ) => {
@@ -38,10 +38,7 @@ macro_rules! execution_handler_for_v128_select {
                         false_val,
                     } = unsafe { args.decode_op() };
                     let condition: bool = args.get(condition);
-                    let selected = match condition {
-                        true => true_val,
-                        false => false_val,
-                    };
+                    let selected = hint::select_unpredictable(condition, true_val, false_val);
                     let selected: V128 = args.get(selected);
                     args.set(result, selected);
                     dispatch!(store, args)

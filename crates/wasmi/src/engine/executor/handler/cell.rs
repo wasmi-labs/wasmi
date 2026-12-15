@@ -11,7 +11,7 @@ use crate::{
     handle::Handle,
     store::AsStoreId,
 };
-use core::{convert::identity, fmt, marker::PhantomData, mem};
+use core::{convert::identity, fmt, marker::PhantomData};
 
 /// A single 64-bit cell of the value stack.
 ///
@@ -205,14 +205,10 @@ pub trait CellsWriter {
 
 impl CellsWriter for &'_ mut [Cell] {
     fn next(&mut self, value: Cell) -> Result<(), CellError> {
-        let slice = mem::take(self);
-        let Some((cell, rest)) = slice.split_first_mut() else {
-            // Note: no need to sync `slice` back to `self.0` since this case only
-            //       happens if `self.0`'s slice is empty to begin with.
+        let Some(cell) = self.split_off_first_mut() else {
             return Err(CellError::NotEnoughCells);
         };
         *cell = value;
-        *self = rest;
         Ok(())
     }
 }
@@ -423,11 +419,9 @@ pub trait CellsReader {
 
 impl CellsReader for &'_ [Cell] {
     fn next(&mut self) -> Result<Cell, CellError> {
-        let Some((cell, rest)) = self.split_first() else {
-            return Err(CellError::NotEnoughCells);
-        };
-        *self = rest;
-        Ok(*cell)
+        self.split_off_first()
+            .copied()
+            .ok_or(CellError::NotEnoughCells)
     }
 }
 

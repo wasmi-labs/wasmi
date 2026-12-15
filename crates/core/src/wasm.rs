@@ -496,8 +496,8 @@ pub fn store_f64(memory: &mut [u8], ptr: u64, offset: u64, value: f64) -> Result
 
 /// Combines the two 64-bit `lo` and `hi` into a single `i128` value.
 fn combine128(lo: i64, hi: i64) -> i128 {
-    let lo = i128::from(lo as u64);
-    let hi = i128::from(hi as u64);
+    let lo = i128::from(lo.cast_unsigned());
+    let hi = i128::from(hi.cast_unsigned());
     (hi << 64) | lo
 }
 
@@ -562,8 +562,8 @@ pub fn i64_mul_wide_s(lhs: i64, rhs: i64) -> (i64, i64) {
 /// This instruction is part of the Wasm `wide-arithmetic` proposal.
 #[inline]
 pub fn i64_mul_wide_u(lhs: i64, rhs: i64) -> (i64, i64) {
-    let lhs = u128::from(lhs as u64);
-    let rhs = u128::from(rhs as u64);
+    let lhs = u128::from(lhs.cast_unsigned());
+    let rhs = u128::from(rhs.cast_unsigned());
     let result = lhs.wrapping_mul(rhs);
-    split128(result as i128)
+    split128(result.cast_signed())
 }

@@ -863,9 +863,9 @@ impl_reg_lossy_conversions! {
     u16 as Ireg: u64 = u64::from,
     u32 as Ireg: u64 = u64::from,
     // signed
-    i8 as Ireg: u64 = |v| u64::from(v as u8),
-    i16 as Ireg: u64 = |v| u64::from(v as u16),
-    i32 as Ireg: u64 = |v| u64::from(v as u32),
+    i8 as Ireg: u64 = |v: i8| u64::from(v.cast_unsigned()),
+    i16 as Ireg: u64 = |v: i16| u64::from(v.cast_unsigned()),
+    i32 as Ireg: u64 = |v: i32| u64::from(v.cast_unsigned()),
 }
 
 impl From<bool> for Ireg {

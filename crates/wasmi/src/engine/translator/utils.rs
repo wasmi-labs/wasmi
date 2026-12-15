@@ -130,8 +130,8 @@ impl_to_bits! {
     f32 as u32 = f32::to_bits,
     f64 as u64 = f64::to_bits,
 
-    i8 as u8 = |v: i8| u8::from_ne_bytes(v.to_ne_bytes()),
-    i16 as u16 = |v: i16| u16::from_ne_bytes(v.to_ne_bytes()),
-    i32 as u32 = |v: i32| u32::from_ne_bytes(v.to_ne_bytes()),
-    i64 as u64 = |v: i64| u64::from_ne_bytes(v.to_ne_bytes()),
+    i8 as u8 = i8::cast_unsigned,
+    i16 as u16 = i16::cast_unsigned,
+    i32 as u32 = i32::cast_unsigned,
+    i64 as u64 = i64::cast_unsigned,
 }

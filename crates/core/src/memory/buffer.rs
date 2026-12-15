@@ -43,30 +43,6 @@ unsafe impl Send for ByteBuffer {}
 // Both of them are `Sync` so this is sound.
 unsafe impl Sync for ByteBuffer {}
 
-/// Decomposes the `Vec<u8>` into its raw components.
-///
-/// Returns the raw pointer to the underlying data, the length of
-/// the vector (in bytes), and the allocated capacity of the
-/// data (in bytes). These are the same arguments in the same
-/// order as the arguments to [`Vec::from_raw_parts`].
-///
-/// # Safety
-///
-/// After calling this function, the caller is responsible for the
-/// memory previously managed by the `Vec`. The only way to do
-/// this is to convert the raw pointer, length, and capacity back
-/// into a `Vec` with the [`Vec::from_raw_parts`] function, allowing
-/// the destructor to perform the cleanup.
-///
-/// # Note
-///
-/// This utility method is required since [`Vec::into_raw_parts`] is
-/// not yet stable unfortunately. (Date: 2024-03-14)
-fn vec_into_raw_parts(vec: Vec<u8>) -> (*mut u8, usize, usize) {
-    let mut vec = ManuallyDrop::new(vec);
-    (vec.as_mut_ptr(), vec.len(), vec.capacity())
-}
-
 impl ByteBuffer {
     /// Creates a new byte buffer with the given initial `size` in bytes.
     ///
@@ -75,7 +51,7 @@ impl ByteBuffer {
     /// If the requested amount of heap bytes could not be allocated.
     pub fn new(size: usize) -> Result<Self, MemoryError> {
         let vec = Self::alloc_zeroed_vec(size)?;
-        let (ptr, len, capacity) = vec_into_raw_parts(vec);
+        let (ptr, len, capacity) = vec.into_raw_parts();
         Ok(Self {
             ptr,
             len,
@@ -158,7 +134,7 @@ impl ByteBuffer {
             return Err(MemoryError::OutOfSystemMemory);
         };
         vec.resize(new_size, 0x00_u8);
-        (self.ptr, self.len, self.capacity) = vec_into_raw_parts(ManuallyDrop::into_inner(vec));
+        (self.ptr, self.len, self.capacity) = ManuallyDrop::into_inner(vec).into_raw_parts();
         Ok(())
     }
 

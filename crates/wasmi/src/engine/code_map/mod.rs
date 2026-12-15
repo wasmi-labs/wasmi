@@ -205,21 +205,9 @@ impl<'a> Iterator for Buckets<'a> {
     }
 }
 
-/// [`Debug`](fmt::Debug) wrapper to show buckets as list for [`Funcs`].
-pub struct DebugBuckets<'a>(&'a Funcs);
-impl fmt::Debug for DebugBuckets<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut dbg = f.debug_list();
-        for bucket in self.0.buckets() {
-            dbg.entry(&bucket);
-        }
-        dbg.finish()
-    }
-}
-
 impl fmt::Debug for Funcs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let buckets = DebugBuckets(self);
+        let buckets = fmt::from_fn(|f| f.debug_list().entries(self.buckets()).finish());
         f.debug_struct("Funcs")
             .field("buckets", &buckets)
             .field("len_funcs", &self.len_funcs)

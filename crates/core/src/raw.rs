@@ -92,12 +92,11 @@ impl WriteAs<RawVal> for RawVal {
 }
 
 macro_rules! impl_write_as_for_int {
-    ( $( $int:ty as $as:ty ),* $(,)? ) => {
+    ( $( $int:ty ),* $(,)? ) => {
         $(
             impl WriteAs<$int> for RawVal {
-                #[allow(clippy::cast_lossless)]
                 fn write_as(&mut self, value: $int) {
-                    self.write_lo64(value as $as as _)
+                    self.write_lo64(u64::from(value.cast_unsigned()))
                 }
             }
 
@@ -109,7 +108,7 @@ macro_rules! impl_write_as_for_int {
         )*
     };
 }
-impl_write_as_for_int!(i8 as u8, i16 as u16, i32 as u32, i64 as u64);
+impl_write_as_for_int!(i8, i16, i32, i64);
 
 macro_rules! impl_write_as_for_uint {
     ( $( $int:ty ),* $(,)? ) => {
@@ -273,12 +272,11 @@ impl From<bool> for RawVal {
 }
 
 macro_rules! impl_from_signed_prim {
-    ( $( $prim:ty as $base:ty ),* $(,)? ) => {
+    ( $( $prim:ty ),* $(,)? ) => {
         $(
             impl From<$prim> for RawVal {
-                #[allow(clippy::cast_lossless)]
                 fn from(value: $prim) -> Self {
-                    Self::from_bits64(u64::from(value as $base))
+                    Self::from_bits64(u64::from(value.cast_unsigned()))
                 }
             }
 
@@ -292,10 +290,10 @@ macro_rules! impl_from_signed_prim {
 }
 #[rustfmt::skip]
 impl_from_signed_prim!(
-    i8 as u8,
-    i16 as u16,
-    i32 as u32,
-    i64 as u64,
+    i8,
+    i16,
+    i32,
+    i64,
 );
 
 macro_rules! impl_from_float {
