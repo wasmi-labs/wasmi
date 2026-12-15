@@ -1917,8 +1917,11 @@ fn i32x4_dot_i16x8_s_works() {
 #[test]
 fn v128_or_works() {
     assert_eq!(
-        simd::v128_or(simd::i16x8_splat(0), simd::i16x8_splat(0xffff_u16 as i16),),
-        simd::i16x8_splat(0xffff_u16 as i16),
+        simd::v128_or(
+            simd::i16x8_splat(0),
+            simd::i16x8_splat(0xffff_u16.cast_signed()),
+        ),
+        simd::i16x8_splat(0xffff_u16.cast_signed()),
     );
 }
 

@@ -668,8 +668,8 @@ fn i32_matches_or_err(actual: &i32, expected: &i32) -> Result<()> {
     if actual == expected {
         return Ok(());
     }
-    let expected_u = *expected as u32;
-    let actual_u = *actual as u32;
+    let expected_u = expected.cast_unsigned();
+    let actual_u = actual.cast_unsigned();
     if actual.is_negative() || expected.is_negative() {
         bail!(
             "\n\
@@ -689,8 +689,8 @@ fn i64_matches_or_err(actual: &i64, expected: &i64) -> Result<()> {
     if actual == expected {
         return Ok(());
     }
-    let expected_u = *expected as u64;
-    let actual_u = *actual as u64;
+    let expected_u = expected.cast_unsigned();
+    let actual_u = actual.cast_unsigned();
     if actual.is_negative() || expected.is_negative() {
         bail!(
             "\n\
@@ -856,14 +856,14 @@ fn v128_matches_or_err(actual: &V128, expected: &V128Pattern) -> Result<()> {
         }
         V128Pattern::F32x4(expected) => {
             for (i, expected) in expected.iter().enumerate() {
-                let bits = extract_lane_as_i32(actual, i) as u32;
+                let bits = extract_lane_as_i32(actual, i).cast_unsigned();
                 f32_matches_or_err(&F32::from_bits(bits), expected)
                     .map_err(|error| error.context(format!("mismatch at vector position {i}")))?;
             }
         }
         V128Pattern::F64x2(expected) => {
             for (i, expected) in expected.iter().enumerate() {
-                let bits = extract_lane_as_i64(actual, i) as u64;
+                let bits = extract_lane_as_i64(actual, i).cast_unsigned();
                 f64_matches_or_err(&F64::from_bits(bits), expected)
                     .map_err(|error| error.context(format!("mismatch at vector position {i}")))?;
             }
