@@ -32,7 +32,7 @@ use crate::{
     ir::{self, BoundedSlotSpan},
     store::{PrunedStore, StoreError},
 };
-use core::cmp;
+use core::{cmp, hint};
 
 fn identity<T>(value: T) -> T {
     value
@@ -2129,7 +2129,7 @@ macro_rules! handler_select {
                     let condition: i32 = args.get(condition);
                     let true_val: $width = args.get(true_val);
                     let false_val: $width = args.get(false_val);
-                    let selected = if condition != 0 { true_val } else { false_val };
+                    let selected = hint::select_unpredictable(condition != 0, true_val, false_val);
                     let selected = args.get(selected);
                     args.set(result, selected);
                     dispatch!(store, args)
