@@ -228,7 +228,7 @@ pub unsafe extern "C" fn wasm_func_call(
     match result {
         Ok(Ok(())) => {
             for (slot, val) in results.iter_mut().zip(wt_results.iter().cloned()) {
-                crate::initialize(slot, wasm_val_t::from(val));
+                slot.write(wasm_val_t::from(val));
             }
             ptr::null_mut()
         }

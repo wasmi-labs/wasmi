@@ -1,4 +1,4 @@
-use crate::{from_valtype, into_valtype, utils, wasm_ref_t, wasm_valkind_t};
+use crate::{from_valtype, into_valtype, wasm_ref_t, wasm_valkind_t};
 use alloc::boxed::Box;
 use core::{mem::MaybeUninit, ptr};
 use wasmi::{ExternRef, F32, F64, Func, Nullable, Ref, Val, ValType};
@@ -154,7 +154,7 @@ impl wasm_val_t {
 #[cfg_attr(not(feature = "prefix-symbols"), unsafe(no_mangle))]
 #[cfg_attr(feature = "prefix-symbols", wasmi_c_api_macros::prefix_symbol)]
 pub unsafe extern "C" fn wasm_val_copy(out: &mut MaybeUninit<wasm_val_t>, source: &wasm_val_t) {
-    utils::initialize(out, source.clone());
+    out.write(source.clone());
 }
 
 /// Deletes the [`wasm_val_t`].

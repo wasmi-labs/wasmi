@@ -1,4 +1,4 @@
-use core::{ffi, mem::MaybeUninit, ptr, slice};
+use core::{ffi, slice};
 
 /// Wrapper for running a C-defined finalizer over foreign data upon [`Drop`].
 ///
@@ -43,18 +43,5 @@ pub unsafe fn slice_from_raw_parts<'a, T>(ptr: *const T, len: usize) -> &'a [T] 
             0 => &[],
             _ => slice::from_raw_parts(ptr, len),
         }
-    }
-}
-
-/// Initialize a `MaybeUninit<T>` with `value`.
-///
-/// # ToDo
-///
-/// Replace calls to this function with [`MaybeUninit::write`] once it is stable.
-///
-/// [`MaybeUninit::write`]: https://doc.rust-lang.org/nightly/std/mem/union.MaybeUninit.html#method.write
-pub(crate) fn initialize<T>(dst: &mut MaybeUninit<T>, value: T) {
-    unsafe {
-        ptr::write(dst.as_mut_ptr(), value);
     }
 }
