@@ -20,8 +20,14 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Wasmi itself was not affected since all its decoded array items are `Copy`.
   - Thanks to [Kyuwon Cho](https://github.com/ChoKyuWon) for reporting the issue!
 
+### Internal
+
+- Replaced workarounds with Rust standard library APIs stabilized up to Rust 1.93. [#2167]
+  - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
+
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
+[#2167]: https://github.com/wasmi-labs/wasmi/pull/2167
 
 ## `2.0.6` - 2026/12/11
 
