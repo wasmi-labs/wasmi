@@ -268,7 +268,7 @@ impl Engine {
     }
 
     /// Returns reusable [`FuncTranslatorAllocations`] and [`FuncValidatorAllocations`] from the [`Engine`].
-    #[cfg(feature = "validate")]
+    #[cfg(all(feature = "validate", feature = "compilation-mode"))]
     pub(crate) fn get_allocs(&self) -> (FuncTranslatorAllocations, FuncValidatorAllocations) {
         self.inner.get_allocs()
     }
@@ -279,7 +279,7 @@ impl Engine {
     }
 
     /// Recycles the given [`FuncTranslatorAllocations`] and [`FuncValidatorAllocations`] in the [`Engine`].
-    #[cfg(feature = "validate")]
+    #[cfg(all(feature = "validate", feature = "compilation-mode"))]
     pub(crate) fn recycle_allocs(
         &self,
         translation: FuncTranslatorAllocations,

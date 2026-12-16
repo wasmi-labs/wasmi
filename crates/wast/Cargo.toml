@@ -14,7 +14,7 @@ categories.workspace = true
 exclude.workspace = true
 
 [dependencies]
-wasmi = { workspace = true, features = ["std", "simd", "validate", "memory64"] }
+wasmi = { workspace = true, features = ["std", "simd", "validate", "memory64", "compilation-mode"] }
 wast = { workspace = true, features = ["wasm-module"] }
 anyhow = "1.0"
 

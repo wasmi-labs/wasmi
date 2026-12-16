@@ -189,9 +189,10 @@ pub mod errors {
     };
 }
 
+#[cfg(feature = "compilation-mode")]
+pub use self::engine::CompilationMode;
 pub use self::{
     engine::{
-        CompilationMode,
         Config,
         EnforcedLimits,
         Engine,
