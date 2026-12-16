@@ -5,16 +5,9 @@ use alloc::{
     sync::Arc,
     vec::Vec,
 };
-use core::{cmp::Ordering, mem, ops::Deref};
+use core::{cmp::Ordering, hint, mem, ops::Deref};
 
 pub type StringInternerImpl = StringInterner;
-
-mod hint {
-    /// Indicates that the calling scope is unlikely to be executed.
-    #[cold]
-    #[inline]
-    pub fn cold() {}
-}
 
 /// A string interner.
 ///
@@ -72,7 +65,7 @@ impl StringInterner {
                 symbol
             }
             Entry::Occupied(entry) => {
-                hint::cold();
+                hint::cold_path();
                 *entry.get()
             }
         }

@@ -22,7 +22,7 @@ use super::{
 use crate::{
     Error,
     TrapCode,
-    core::{Fuel, FuelCostsProvider, hint},
+    core::{Fuel, FuelCostsProvider},
     engine::{ResumableOutOfFuelError, utils::unreachable_unchecked},
     errors::FuelError,
     module::{FuncIdx, ModuleHeader},
@@ -629,7 +629,7 @@ impl FuncEntry {
         fuel: Option<&mut Fuel>,
         features: &WasmFeatures,
     ) -> Result<CompiledFuncRef<'_>, Error> {
-        use core::hint::spin_loop;
+        use core::hint::{cold_path, spin_loop};
         'outer: loop {
             match self.state.load(Ordering::Acquire) {
                 state::COMPILED => break 'outer,
@@ -638,7 +638,7 @@ impl FuncEntry {
                     continue 'outer;
                 }
                 state::FAILED_TO_COMPILE => {
-                    hint::cold();
+                    cold_path();
                     return Err(Error::from(TranslationError::LazyCompilationFailed));
                 }
                 state::UNCOMPILED => {
@@ -666,13 +666,13 @@ impl FuncEntry {
                         }
                         Err(error) if matches!(error.as_trap_code(), Some(TrapCode::OutOfFuel)) => {
                             // Case: ran out of fuel during translation -> may retry
-                            hint::cold();
+                            cold_path();
                             unsafe { self.set_uncompiled(uncompiled) };
                             return Err(error);
                         }
                         Err(error) => {
                             // Case: translation failed unexpectedly -> no retry
-                            hint::cold();
+                            cold_path();
                             self.state
                                 .store(state::FAILED_TO_COMPILE, Ordering::Release);
                             return Err(error);
