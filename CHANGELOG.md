@@ -14,7 +14,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
-  - PR to bump Rust 1.93 to Rust 1.95: [#XXXX]
+  - PR to bump Rust 1.93 to Rust 1.95: [#2169]
 
 ### Fixed
 
@@ -30,7 +30,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
 [#2167]: https://github.com/wasmi-labs/wasmi/pull/2167
-[#XXXX]: https://github.com/wasmi-labs/wasmi/pull/XXXX
+[#2169]: https://github.com/wasmi-labs/wasmi/pull/2169
 
 ## `2.0.6` - 2026/12/11
 
