@@ -89,34 +89,15 @@ impl Hasher for RandomStateHasher {
     }
 }
 
-// When the `std` feature is active reuse the standard library's implementation
-// of hash state and hasher.
-#[cfg(feature = "std")]
-use std::collections::hash_map::RandomState as RandomStateImpl;
-
-// When the `std` feature is NOT active then rely on `hashbrown`'s `RandomState`
-// which relies on ASLR by default for randomness.
-#[derive(Clone, Debug)]
-#[cfg(not(feature = "std"))]
-struct RandomStateImpl {
-    state: hashbrown::DefaultHashBuilder,
-}
-
-#[cfg(not(feature = "std"))]
-impl Default for RandomStateImpl {
-    fn default() -> Self {
-        Self {
-            state: hashbrown::DefaultHashBuilder::default(),
-        }
+cfg_select! {
+    // When the `std` feature is active reuse the standard library's implementation
+    // of hash state and hasher.
+    feature = "std" => {
+        use std::collections::hash_map::RandomState as RandomStateImpl;
     }
-}
-
-#[cfg(not(feature = "std"))]
-impl BuildHasher for RandomStateImpl {
-    type Hasher = <hashbrown::DefaultHashBuilder as BuildHasher>::Hasher;
-
-    #[inline]
-    fn build_hasher(&self) -> Self::Hasher {
-        self.state.build_hasher()
+    // When the `std` feature is NOT active then rely on `hashbrown`'s `RandomState`
+    // which relies on ASLR by default for randomness.
+    _ => {
+        use hashbrown::DefaultHashBuilder as RandomStateImpl;
     }
 }
