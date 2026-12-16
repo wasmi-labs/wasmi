@@ -837,13 +837,15 @@ pub fn i64x2_shuffle(a: V128, b: V128, s: [ImmLaneIdx4; 2]) -> V128 {
 /// Executes a Wasm `i8x16.swizzle` instruction.
 #[inline]
 pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
-    let a = U8x16::from_v128(a).0;
+    // Out-of-bounds lane indices select from the zeroed upper half.
+    let a0 = [U8x16::from_v128(a).0, [0; 16]];
+    let a0 = a0.as_flattened();
     let s = U8x16::from_v128(s).0;
-    U8x16(array::from_fn(|i| match usize::from(s[i]) {
-        i @ 0..16 => a[i],
-        _ => 0,
-    }))
-    .into_v128()
+    let mut result = [0_u8; 16];
+    for i in 0..16 {
+        result[i] = a0[usize::from(s[i].min(16))];
+    }
+    U8x16(result).into_v128()
 }
 
 macro_rules! impl_unary_for {
