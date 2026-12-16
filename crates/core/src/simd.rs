@@ -801,13 +801,13 @@ impl_replace_for! {
 /// Executes a Wasm `i8x16.shuffle` instruction.
 #[inline]
 pub fn i8x16_shuffle(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
-    let a = I8x16::from_v128(a).0;
-    let b = I8x16::from_v128(b).0;
-    I8x16(array::from_fn(|i| match usize::from(u8::from(s[i])) {
-        i @ 0..16 => a[i],
-        i => b[i - 16],
-    }))
-    .into_v128()
+    let ab = [U8x16::from_v128(a).0, U8x16::from_v128(b).0];
+    let ab = ab.as_flattened();
+    let mut result = [0_u8; 16];
+    for i in 0..16 {
+        result[i] = ab[usize::from(u8::from(s[i]))];
+    }
+    U8x16(result).into_v128()
 }
 
 /// Executes an `i8x16.shuffle` that moves whole 32-bit lanes of `[a, b]`.
