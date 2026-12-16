@@ -54,6 +54,7 @@ impl_into_lane_idx! {
 
 /// A byte with values in the range 0–N identifying a lane.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[repr(transparent)]
 pub struct ImmLaneIdx<const N: u8>(u8);
 
 impl<const N: u8> ImmLaneIdx<N> {
@@ -798,21 +799,59 @@ impl_replace_for! {
     fn f32x4_replace_lane(v128: V128, lane: ImmLaneIdx4, item: f32) -> V128;
 }
 
-/// Executes a Wasm `i8x16.shuffle` instruction.
+/// Fallback scalar implementation of Wasm `i8x16.shuffle`.
+#[cfg_attr(
+    all(
+        not(miri),
+        not(test),
+        any(
+            all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ),
+            all(
+                any(target_arch = "x86", target_arch = "x86_64"),
+                target_feature = "ssse3"
+            ),
+            all(target_arch = "wasm32", target_feature = "simd128"),
+        )
+    ),
+    allow(dead_code)
+)]
 #[inline]
-pub fn i8x16_shuffle(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
-    let a = I8x16::from_v128(a).0;
-    let b = I8x16::from_v128(b).0;
-    I8x16(array::from_fn(|i| match usize::from(u8::from(s[i])) {
+fn i8x16_shuffle_fallback(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
+    let a = U8x16::from_v128(a).0;
+    let b = U8x16::from_v128(b).0;
+    U8x16(array::from_fn(|i| match usize::from(u8::from(s[i])) {
         i @ 0..16 => a[i],
         i => b[i - 16],
     }))
     .into_v128()
 }
 
-/// Executes a Wasm `i8x16.swizzle` instruction.
+/// Fallback scalar implementation of Wasm `i8x16.swizzle`.
+#[cfg_attr(
+    all(
+        not(miri),
+        not(test),
+        any(
+            all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ),
+            all(
+                any(target_arch = "x86", target_arch = "x86_64"),
+                target_feature = "ssse3"
+            ),
+            all(target_arch = "wasm32", target_feature = "simd128"),
+        )
+    ),
+    allow(dead_code)
+)]
 #[inline]
-pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
+fn i8x16_swizzle_fallback(a: V128, s: V128) -> V128 {
     let a = U8x16::from_v128(a).0;
     let s = U8x16::from_v128(s).0;
     U8x16(array::from_fn(|i| match usize::from(s[i]) {
@@ -820,6 +859,291 @@ pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
         _ => 0,
     }))
     .into_v128()
+}
+
+#[cfg(all(
+    not(miri),
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+mod arch_shuffle {
+    use super::{ImmLaneIdx32 as Idx, V128};
+    use core::{
+        arch::aarch64::{uint8x16_t as U8x16, uint8x16x2_t as Pair, vqtbl1q_u8, vqtbl2q_u8},
+        mem::transmute as cast,
+    };
+
+    #[inline]
+    pub fn i8x16_shuffle(a: V128, b: V128, s: [Idx; 16]) -> V128 {
+        // SAFETY: `target_feature = "neon"` guarantees NEON, and on little-endian
+        // `V128`, `[ImmLaneIdx32; 16]`, and `uint8x16_t` share the same 16-byte lane layout.
+        unsafe {
+            let tbl = Pair(cast::<V128, U8x16>(a), cast::<V128, U8x16>(b));
+            cast::<U8x16, V128>(vqtbl2q_u8(tbl, cast::<[Idx; 16], U8x16>(s)))
+        }
+    }
+
+    #[inline]
+    pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
+        // SAFETY: `target_feature = "neon"` guarantees NEON, and on little-endian
+        // `V128` and `uint8x16_t` share the same 16-byte lane layout.
+        unsafe { cast::<U8x16, V128>(vqtbl1q_u8(cast::<V128, U8x16>(a), cast::<V128, U8x16>(s))) }
+    }
+}
+
+#[cfg(all(
+    not(miri),
+    any(target_arch = "x86", target_arch = "x86_64"),
+    any(target_feature = "ssse3", feature = "std")
+))]
+mod arch_shuffle {
+    use super::{ImmLaneIdx32, Lanes, U8x16, V128};
+    #[cfg(target_arch = "x86")]
+    use core::arch::x86::{
+        __m128i,
+        _mm_add_epi8,
+        _mm_adds_epu8,
+        _mm_loadu_si128,
+        _mm_or_si128,
+        _mm_set1_epi8,
+        _mm_shuffle_epi8,
+        _mm_storeu_si128,
+        _mm_sub_epi8,
+    };
+    #[cfg(target_arch = "x86_64")]
+    use core::arch::x86_64::{
+        __m128i,
+        _mm_add_epi8,
+        _mm_adds_epu8,
+        _mm_loadu_si128,
+        _mm_or_si128,
+        _mm_set1_epi8,
+        _mm_shuffle_epi8,
+        _mm_storeu_si128,
+        _mm_sub_epi8,
+    };
+
+    /// SSSE3 implementation of `i8x16.shuffle`.
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure the CPU supports `ssse3`.
+    #[target_feature(enable = "ssse3")]
+    #[cfg_attr(target_feature = "ssse3", inline)]
+    unsafe fn i8x16_shuffle_ssse3(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
+        let a = U8x16::from_v128(a).0;
+        let b = U8x16::from_v128(b).0;
+        let mut out = [0_u8; 16];
+        // SAFETY: `ssse3` is guaranteed by the function contract. `ImmLaneIdx32` is
+        // `#[repr(transparent)]` over `u8` with values in `0..32`, and `_mm_loadu_si128`
+        // / `_mm_storeu_si128` accept unaligned pointers to 16-byte arrays.
+        unsafe {
+            let va = _mm_loadu_si128(a.as_ptr().cast::<__m128i>());
+            let vb = _mm_loadu_si128(b.as_ptr().cast::<__m128i>());
+            let vs = _mm_loadu_si128(s.as_ptr().cast::<__m128i>());
+            // For `s[i] ∈ 0..32`:
+            // - `s[i] + 112` is in `112..128` for `0..16` (bit 7 clear, low nibble == `s[i]`)
+            //   and `128..144` for `16..32` (bit 7 set -> `pshufb` outputs `0`).
+            // - `s[i] - 16` wraps to `240..256` for `0..16` (bit 7 set -> `0`)
+            //   and `0..16` for `16..32` (selects `b[s[i] - 16]`).
+            let idx_a = _mm_add_epi8(vs, _mm_set1_epi8(112));
+            let idx_b = _mm_sub_epi8(vs, _mm_set1_epi8(16));
+            let res = _mm_or_si128(_mm_shuffle_epi8(va, idx_a), _mm_shuffle_epi8(vb, idx_b));
+            _mm_storeu_si128(out.as_mut_ptr().cast::<__m128i>(), res);
+        }
+        U8x16(out).into_v128()
+    }
+
+    /// SSSE3 implementation of `i8x16.swizzle`.
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure the CPU supports `ssse3`.
+    #[target_feature(enable = "ssse3")]
+    #[cfg_attr(target_feature = "ssse3", inline)]
+    unsafe fn i8x16_swizzle_ssse3(a: V128, s: V128) -> V128 {
+        let a = U8x16::from_v128(a).0;
+        let s = U8x16::from_v128(s).0;
+        let mut out = [0_u8; 16];
+        // SAFETY: `ssse3` is guaranteed by the function contract; `_mm_loadu_si128`
+        // and `_mm_storeu_si128` accept unaligned pointers to 16-byte arrays.
+        unsafe {
+            let va = _mm_loadu_si128(a.as_ptr().cast::<__m128i>());
+            let vs = _mm_loadu_si128(s.as_ptr().cast::<__m128i>());
+            // Unsigned saturating `s[i] + 112`:
+            // - `0..16` -> `112..128` (bit 7 clear, low nibble == `s[i]`, selects `a[s[i]]`).
+            // - `16..=255` -> `128..=255` (bit 7 set -> `pshufb` outputs `0`).
+            let idx = _mm_adds_epu8(vs, _mm_set1_epi8(112));
+            let res = _mm_shuffle_epi8(va, idx);
+            _mm_storeu_si128(out.as_mut_ptr().cast::<__m128i>(), res);
+        }
+        U8x16(out).into_v128()
+    }
+
+    /// Dispatches `i8x16.shuffle` using runtime SSSE3 detection.
+    ///
+    /// # Safety
+    ///
+    /// If `has_ssse3` is `true`, the CPU must support `ssse3`.
+    #[cfg(not(target_feature = "ssse3"))]
+    #[inline]
+    pub(super) unsafe fn dispatch_shuffle(
+        has_ssse3: bool,
+        a: V128,
+        b: V128,
+        s: [ImmLaneIdx32; 16],
+    ) -> V128 {
+        if has_ssse3 {
+            // SAFETY: guaranteed by caller contract.
+            unsafe { i8x16_shuffle_ssse3(a, b, s) }
+        } else {
+            super::i8x16_shuffle_fallback(a, b, s)
+        }
+    }
+
+    /// Dispatches `i8x16.swizzle` using runtime SSSE3 detection.
+    ///
+    /// # Safety
+    ///
+    /// If `has_ssse3` is `true`, the CPU must support `ssse3`.
+    #[cfg(not(target_feature = "ssse3"))]
+    #[inline]
+    pub(super) unsafe fn dispatch_swizzle(has_ssse3: bool, a: V128, s: V128) -> V128 {
+        if has_ssse3 {
+            // SAFETY: guaranteed by caller contract.
+            unsafe { i8x16_swizzle_ssse3(a, s) }
+        } else {
+            super::i8x16_swizzle_fallback(a, s)
+        }
+    }
+
+    // Use `extern "sysv64"` on `x86_64` (including Windows) so runtime feature detection is
+    // `nounwind` and passes `u128` in registers without stack-allocated `sret`/by-ref slots
+    // that break tail-call optimization in `extern "sysv64"` interpreter handlers.
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "ssse3")))]
+    extern "sysv64" fn i8x16_shuffle_runtime(a: u128, b: u128, s: u128) -> u128 {
+        let a = V128::from(a);
+        let b = V128::from(b);
+        // SAFETY: `s` holds the 16 raw `ImmLaneIdx32` bytes validated by the caller.
+        let s = unsafe { core::mem::transmute::<[u8; 16], [ImmLaneIdx32; 16]>(s.to_le_bytes()) };
+        let has_ssse3 = std::arch::is_x86_feature_detected!("ssse3");
+        // SAFETY: `has_ssse3` was just queried via `is_x86_feature_detected!`.
+        let res = unsafe { dispatch_shuffle(has_ssse3, a, b, s) };
+        res.as_u128()
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "ssse3")))]
+    extern "sysv64" fn i8x16_swizzle_runtime(a: u128, s: u128) -> u128 {
+        let a = V128::from(a);
+        let s = V128::from(s);
+        let has_ssse3 = std::arch::is_x86_feature_detected!("ssse3");
+        // SAFETY: `has_ssse3` was just queried via `is_x86_feature_detected!`.
+        let res = unsafe { dispatch_swizzle(has_ssse3, a, s) };
+        res.as_u128()
+    }
+
+    #[inline]
+    pub fn i8x16_shuffle(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
+        #[cfg(target_feature = "ssse3")]
+        {
+            // SAFETY: `target_feature = "ssse3"` is enabled at compile time.
+            unsafe { i8x16_shuffle_ssse3(a, b, s) }
+        }
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "ssse3")))]
+        {
+            // SAFETY: `ImmLaneIdx32` is `#[repr(transparent)]` over `u8`.
+            let s_bytes = unsafe { core::mem::transmute::<[ImmLaneIdx32; 16], [u8; 16]>(s) };
+            V128::from(i8x16_shuffle_runtime(
+                a.as_u128(),
+                b.as_u128(),
+                u128::from_le_bytes(s_bytes),
+            ))
+        }
+        #[cfg(all(target_arch = "x86", not(target_feature = "ssse3")))]
+        {
+            // SAFETY: `is_x86_feature_detected!("ssse3")` verifies CPU support at runtime.
+            unsafe { dispatch_shuffle(std::arch::is_x86_feature_detected!("ssse3"), a, b, s) }
+        }
+    }
+
+    #[inline]
+    pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
+        #[cfg(target_feature = "ssse3")]
+        {
+            // SAFETY: `target_feature = "ssse3"` is enabled at compile time.
+            unsafe { i8x16_swizzle_ssse3(a, s) }
+        }
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "ssse3")))]
+        {
+            V128::from(i8x16_swizzle_runtime(a.as_u128(), s.as_u128()))
+        }
+        #[cfg(all(target_arch = "x86", not(target_feature = "ssse3")))]
+        {
+            // SAFETY: `is_x86_feature_detected!("ssse3")` verifies CPU support at runtime.
+            unsafe { dispatch_swizzle(std::arch::is_x86_feature_detected!("ssse3"), a, s) }
+        }
+    }
+}
+
+#[cfg(all(not(miri), target_arch = "wasm32", target_feature = "simd128"))]
+mod arch_shuffle {
+    use super::{ImmLaneIdx32 as Idx, V128};
+    use core::{
+        arch::wasm32::{i8x16_sub, i8x16_swizzle as swiz, u8x16_splat, v128, v128_or},
+        mem::transmute as cast,
+    };
+
+    #[inline]
+    pub fn i8x16_shuffle(a: V128, b: V128, s: [Idx; 16]) -> V128 {
+        // SAFETY: `V128`, `[ImmLaneIdx32; 16]`, and `v128` share the same 16-byte POD layout.
+        unsafe {
+            let vs = cast::<[Idx; 16], v128>(s);
+            let a = swiz(cast::<V128, v128>(a), vs);
+            let b = swiz(cast::<V128, v128>(b), i8x16_sub(vs, u8x16_splat(16)));
+            cast::<v128, V128>(v128_or(a, b))
+        }
+    }
+
+    #[inline]
+    pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
+        // SAFETY: `V128` and `v128` share the same 16-byte POD layout.
+        unsafe { cast::<v128, V128>(swiz(cast::<V128, v128>(a), cast::<V128, v128>(s))) }
+    }
+}
+
+#[cfg(not(all(
+    not(miri),
+    any(
+        all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ),
+        all(
+            any(target_arch = "x86", target_arch = "x86_64"),
+            any(target_feature = "ssse3", feature = "std")
+        ),
+        all(target_arch = "wasm32", target_feature = "simd128"),
+    )
+)))]
+mod arch_shuffle {
+    pub(super) use super::{
+        i8x16_shuffle_fallback as i8x16_shuffle,
+        i8x16_swizzle_fallback as i8x16_swizzle,
+    };
+}
+
+/// Executes a Wasm `i8x16.shuffle` instruction.
+#[inline]
+pub fn i8x16_shuffle(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
+    arch_shuffle::i8x16_shuffle(a, b, s)
+}
+
+/// Executes a Wasm `i8x16.swizzle` instruction.
+#[inline]
+pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {
+    arch_shuffle::i8x16_swizzle(a, s)
 }
 
 macro_rules! impl_unary_for {
@@ -1931,4 +2255,100 @@ fn i8x16_narrow_i16x8_s_works() {
         simd::i8x16_narrow_i16x8_s(simd::i16x8_splat(0x80_i16), simd::i16x8_splat(0x80_i16)),
         simd::i8x16_splat(0x7f),
     );
+}
+
+#[test]
+fn i8x16_shuffle_matches_fallback() {
+    let a = U8x16(array::from_fn(|i| 0x10_u8.wrapping_add(i as u8))).into_v128();
+    let b = U8x16(array::from_fn(|i| 0xA0_u8.wrapping_add(i as u8))).into_v128();
+
+    // Every single lane index 0..32 broadcast across all 16 lanes.
+    for lane in 0_u8..32 {
+        let s = [ImmLaneIdx32::try_from(lane).ok().unwrap(); 16];
+        assert_eq!(i8x16_shuffle(a, b, s), i8x16_shuffle_fallback(a, b, s));
+    }
+
+    // Identity, reverse, interleaved, and deterministic pseudo-random selectors.
+    let patterns: [[u8; 16]; 4] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        [
+            31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16,
+        ],
+        [0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23],
+        [15, 16, 0, 31, 12, 13, 14, 15, 24, 25, 26, 27, 4, 5, 6, 7],
+    ];
+    for p in patterns {
+        let s = p.map(|x| ImmLaneIdx32::try_from(x).ok().unwrap());
+        assert_eq!(i8x16_shuffle(a, b, s), i8x16_shuffle_fallback(a, b, s));
+    }
+
+    let mut state = 0x1234_5678_9abc_def0_u64;
+    for _ in 0..256 {
+        let s = array::from_fn(|_| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ImmLaneIdx32::try_from(((state >> 32) as u8) & 31)
+                .ok()
+                .unwrap()
+        });
+        assert_eq!(i8x16_shuffle(a, b, s), i8x16_shuffle_fallback(a, b, s));
+    }
+}
+
+#[test]
+fn i8x16_swizzle_matches_fallback_all_256_indices() {
+    let a = U8x16(array::from_fn(|i| 0x41_u8.wrapping_add(i as u8))).into_v128();
+
+    // Cover every single byte index 0..=255 in 16 chunks of 16.
+    for chunk in 0_u8..16 {
+        let base = chunk.wrapping_mul(16);
+        let s = U8x16(array::from_fn(|i| base.wrapping_add(i as u8))).into_v128();
+        assert_eq!(i8x16_swizzle(a, s), i8x16_swizzle_fallback(a, s));
+    }
+
+    // Critical boundary values around 15/16, 127/128, 143/144, and 255.
+    let boundaries = U8x16([
+        0, 1, 14, 15, 16, 17, 112, 127, 128, 129, 142, 143, 144, 145, 254, 255,
+    ])
+    .into_v128();
+    assert_eq!(
+        i8x16_swizzle(a, boundaries),
+        i8x16_swizzle_fallback(a, boundaries)
+    );
+
+    let mut state = 0xfedc_ba98_7654_3210_u64;
+    for _ in 0..256 {
+        let s = U8x16(array::from_fn(|_| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 32) as u8
+        }))
+        .into_v128();
+        assert_eq!(i8x16_swizzle(a, s), i8x16_swizzle_fallback(a, s));
+    }
+}
+
+#[cfg(all(
+    not(miri),
+    any(target_arch = "x86", target_arch = "x86_64"),
+    not(target_feature = "ssse3"),
+    feature = "std"
+))]
+#[test]
+fn x86_runtime_dispatch_fallback_branch_works() {
+    let a = U8x16(array::from_fn(|i| 0x10_u8.wrapping_add(i as u8))).into_v128();
+    let b = U8x16(array::from_fn(|i| 0xA0_u8.wrapping_add(i as u8))).into_v128();
+    let s_shuffle = [0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23]
+        .map(|x| ImmLaneIdx32::try_from(x).ok().unwrap());
+    let s_swizzle =
+        U8x16([0, 1, 15, 16, 17, 127, 128, 255, 7, 8, 9, 10, 11, 12, 13, 14]).into_v128();
+    // SAFETY: passing `has_ssse3 = false` takes the scalar fallback without invoking SSSE3.
+    unsafe {
+        assert_eq!(
+            arch_shuffle::dispatch_shuffle(false, a, b, s_shuffle),
+            i8x16_shuffle_fallback(a, b, s_shuffle),
+        );
+        assert_eq!(
+            arch_shuffle::dispatch_swizzle(false, a, s_swizzle),
+            i8x16_swizzle_fallback(a, s_swizzle),
+        );
+    }
 }
