@@ -515,18 +515,12 @@ impl ModuleParser {
     ) -> Result<(), Error> {
         let (func, engine_func) = self.next_func(module);
         let offset = func_body.get_binary_reader().original_position();
-        let func_to_validate = {
-            #[cfg(feature = "validate")]
-            {
-                match &mut self.validator {
-                    Some(validator) => Some(validator.code_section_entry(&func_body)?),
-                    None => None,
-                }
-            }
-            #[cfg(not(feature = "validate"))]
-            {
-                None
-            }
+        let func_to_validate = cfg_select! {
+            feature = "validate" => match &mut self.validator {
+                Some(validator) => Some(validator.code_section_entry(&func_body)?),
+                None => None,
+            },
+            _ => None,
         };
         let header = module.header()?;
         self.engine

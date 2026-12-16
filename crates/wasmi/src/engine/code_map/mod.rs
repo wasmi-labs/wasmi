@@ -831,15 +831,9 @@ impl UncompiledFuncEntry {
     ) -> Result<CompiledFuncEntry, Error> {
         let func_idx = self.func_index;
         let wasm_bytes = self.bytes.as_slice();
-        let needs_validation = {
-            #[cfg(feature = "validate")]
-            {
-                self.validation.is_some()
-            }
-            #[cfg(not(feature = "validate"))]
-            {
-                false
-            }
+        let needs_validation = cfg_select! {
+            feature = "validate" => self.validation.is_some(),
+            _ => false,
         };
         let len_bytes = wasm_bytes.len() as u64;
         let compilation_fuel = |costs: &FuelCostsProvider| {
@@ -866,15 +860,9 @@ impl UncompiledFuncEntry {
             )
         };
         let mut result = MaybeUninit::uninit();
-        let validation = {
-            #[cfg(feature = "validate")]
-            {
-                self.validation.take()
-            }
-            #[cfg(not(feature = "validate"))]
-            {
-                <Option<FuncToValidate>>::None
-            }
+        let validation = cfg_select! {
+            feature = "validate" => self.validation.take(),
+            _ => <Option<FuncToValidate>>::None,
         };
         match validation {
             #[cfg(feature = "validate")]

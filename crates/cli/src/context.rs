@@ -46,13 +46,9 @@ impl Context {
         let engine = wasmi::Engine::new(&config);
         let wasm =
             fs::read(wasm_file).map_err(|_| anyhow!("failed to read Wasm file {wasm_file:?}"))?;
-        let module = {
-            #[cfg(feature = "validate")]
-            {
-                wasmi::Module::new(&engine, &wasm[..])
-            }
-            #[cfg(not(feature = "validate"))]
-            {
+        let module = cfg_select! {
+            feature = "validate" => wasmi::Module::new(&engine, &wasm[..]),
+            _ => {
                 // SAFETY: Without the `validate` feature the Wasmi CLI does not validate its
                 //         inputs. It is the user's responsibility to only feed valid Wasm;
                 //         feeding invalid Wasm is undefined behavior.

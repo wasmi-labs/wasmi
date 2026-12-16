@@ -1,19 +1,18 @@
-#[cfg_attr(
+cfg_select! {
     any(
         feature = "portable-dispatch",
         all(feature = "auto-dispatch", not(wasmi_use_tail_calls))
-    ),
-    path = "backend/loop.rs"
-)]
-#[cfg_attr(
-    all(
-        not(feature = "portable-dispatch"),
-        any(not(feature = "auto-dispatch"), wasmi_use_tail_calls)
-    ),
-    path = "backend/tail.rs"
-)]
-#[macro_use]
-pub mod backend;
+    ) => {
+        #[path = "backend/loop.rs"]
+        #[macro_use]
+        pub mod backend;
+    }
+    _ => {
+        #[path = "backend/tail.rs"]
+        #[macro_use]
+        pub mod backend;
+    }
+}
 
 pub use self::backend::{Done, Handler, execute_until_done, op_code_to_handler};
 use super::state::Ip;

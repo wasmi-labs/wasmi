@@ -362,13 +362,9 @@ enum Validation {
 impl Validation {
     /// Returns `true` if `self` performs validates Wasm upon lazy translation.
     pub fn is_checked(&self) -> bool {
-        #[cfg(feature = "validate")]
-        {
-            matches!(self, Self::Checked(_))
-        }
-        #[cfg(not(feature = "validate"))]
-        {
-            false
+        cfg_select! {
+            feature = "validate" => matches!(self, Self::Checked(_)),
+            _ => false,
         }
     }
 
