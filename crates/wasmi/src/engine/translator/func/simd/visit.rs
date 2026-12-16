@@ -1,4 +1,4 @@
-use super::FuncTranslator;
+use super::{FuncTranslator, wide_lane_shuffle_selector};
 use crate::{
     Error,
     TrapCode,
@@ -186,9 +186,19 @@ impl VisitSimdOperator<'_> for FuncTranslator {
         }
         let lhs = self.copy_operand_to_slot(lhs)?;
         let rhs = self.copy_operand_to_slot(rhs)?;
-        self.push_op_with_result_slot(ValType::V128, |result| {
-            Op::i8x16_shuffle(result, lhs, rhs, selector)
-        })?;
+        if let Some(selector) = wide_lane_shuffle_selector::<2, 4>(lanes) {
+            self.push_op_with_result_slot(ValType::V128, |result| {
+                Op::i64x2_shuffle(result, lhs, rhs, selector)
+            })?;
+        } else if let Some(selector) = wide_lane_shuffle_selector::<4, 8>(lanes) {
+            self.push_op_with_result_slot(ValType::V128, |result| {
+                Op::i32x4_shuffle(result, lhs, rhs, selector)
+            })?;
+        } else {
+            self.push_op_with_result_slot(ValType::V128, |result| {
+                Op::i8x16_shuffle(result, lhs, rhs, selector)
+            })?;
+        }
         Ok(())
     }
 

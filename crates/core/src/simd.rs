@@ -810,6 +810,30 @@ pub fn i8x16_shuffle(a: V128, b: V128, s: [ImmLaneIdx32; 16]) -> V128 {
     .into_v128()
 }
 
+/// Executes an `i8x16.shuffle` that moves whole 32-bit lanes of `[a, b]`.
+#[inline]
+pub fn i32x4_shuffle(a: V128, b: V128, s: [ImmLaneIdx8; 4]) -> V128 {
+    let ab = [U32x4::from_v128(a).0, U32x4::from_v128(b).0];
+    let ab = ab.as_flattened();
+    let mut result = [0_u32; 4];
+    for i in 0..4 {
+        result[i] = ab[usize::from(u8::from(s[i]))];
+    }
+    U32x4(result).into_v128()
+}
+
+/// Executes an `i8x16.shuffle` that moves whole 64-bit lanes of `[a, b]`.
+#[inline]
+pub fn i64x2_shuffle(a: V128, b: V128, s: [ImmLaneIdx4; 2]) -> V128 {
+    let ab = [U64x2::from_v128(a).0, U64x2::from_v128(b).0];
+    let ab = ab.as_flattened();
+    let mut result = [0_u64; 2];
+    for i in 0..2 {
+        result[i] = ab[usize::from(u8::from(s[i]))];
+    }
+    U64x2(result).into_v128()
+}
+
 /// Executes a Wasm `i8x16.swizzle` instruction.
 #[inline]
 pub fn i8x16_swizzle(a: V128, s: V128) -> V128 {

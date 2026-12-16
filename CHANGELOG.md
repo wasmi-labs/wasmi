@@ -15,6 +15,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
+- Improved execution performance of Wasm `i8x16.shuffle`.
+  - `i8x16.shuffle` operators that move whole 32-bit or 64-bit lanes now use dedicated faster operators. [#2170]
+  - Thanks to [9il](https://github.com/9il) for raising the issue and providing a benchmark! [#2168]
 
 ### Fixed
 
@@ -30,7 +33,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
 [#2167]: https://github.com/wasmi-labs/wasmi/pull/2167
+[#2168]: https://github.com/wasmi-labs/wasmi/pull/2168
 [#2169]: https://github.com/wasmi-labs/wasmi/pull/2169
+[#2170]: https://github.com/wasmi-labs/wasmi/pull/2170
 
 ## `2.0.6` - 2026/12/11
 

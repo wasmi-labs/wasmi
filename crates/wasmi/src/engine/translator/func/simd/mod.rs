@@ -8,7 +8,14 @@ use crate::{
     TrapCode,
     V128,
     ValType,
-    core::{IntoShiftAmount, RawVal, ShiftAmount, Typed, TypedRawVal, simd::IntoLaneIdx},
+    core::{
+        IntoShiftAmount,
+        RawVal,
+        ShiftAmount,
+        Typed,
+        TypedRawVal,
+        simd::{ImmLaneIdx, IntoLaneIdx},
+    },
     engine::translator::{
         func::{
             Operand,
@@ -20,6 +27,29 @@ use crate::{
     ir::{self, Offset, Offset16, Op, Slot},
 };
 use wasmparser::MemArg;
+
+/// Returns the selector of an `i8x16.shuffle` by `lanes` if it moves whole `16 / LANES`-byte lanes.
+///
+/// `N` must be `2 * LANES`, the number of lanes in the concatenation of both operands.
+fn wide_lane_shuffle_selector<const LANES: usize, const N: u8>(
+    lanes: [u8; 16],
+) -> Option<[ImmLaneIdx<N>; LANES]> {
+    let width = lanes.len() / LANES;
+    let mut selector = [ImmLaneIdx::try_from(0).ok()?; LANES];
+    for (lane, bytes) in selector.iter_mut().zip(lanes.chunks_exact(width)) {
+        let first = bytes[0];
+        let is_lane = usize::from(first) % width == 0
+            && bytes
+                .iter()
+                .zip(first..)
+                .all(|(&byte, expected)| byte == expected);
+        if !is_lane {
+            return None;
+        }
+        *lane = ImmLaneIdx::try_from(first / width as u8).ok()?;
+    }
+    Some(selector)
+}
 
 impl FuncTranslator {
     /// Converts the `operand` into the associated [`Slot`].
