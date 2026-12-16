@@ -239,9 +239,7 @@ impl<const N: usize, T: Decode> Decode for [T; N] {
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         let mut array = <MaybeUninit<[T; N]>>::uninit();
-        // TODO: use `AsMut<[MaybeUninit<T>; N]>` once Wasmi's MSRV is >= 1.95.
-        // Safety: `MaybeUninit<[T; N]>` and `[MaybeUninit<T>; N]` have the same layout.
-        let items = unsafe { &mut *array.as_mut_ptr().cast::<[MaybeUninit<T>; N]>() };
+        let items: &mut [MaybeUninit<T>; N] = array.as_mut();
         for item in items {
             item.write(<T as Decode>::decode(decoder)?);
         }
