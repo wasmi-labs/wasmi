@@ -63,12 +63,7 @@ use crate::{
     },
     primitive::OffsetRepr,
 };
-use core::{
-    error::Error as CoreError,
-    fmt,
-    mem::{self, MaybeUninit},
-    num::NonZero,
-};
+use core::{error::Error as CoreError, fmt, mem, num::NonZero};
 
 /// Types that can be used to decode types implementing [`Decode`].
 pub trait Decoder {
@@ -235,18 +230,30 @@ impl_decode_fallible_using! {
     }
 }
 
-impl<const N: usize, T: Decode> Decode for [T; N] {
+impl<const N: usize> Decode for [u8; N] {
     #[inline]
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
-        let mut array = <MaybeUninit<[T; N]>>::uninit();
-        // TODO: use `AsMut<[MaybeUninit<T>; N]>` once Wasmi's MSRV is >= 1.95.
-        // Safety: `MaybeUninit<[T; N]>` and `[MaybeUninit<T>; N]` have the same layout.
-        let items = unsafe { &mut *array.as_mut_ptr().cast::<[MaybeUninit<T>; N]>() };
-        for item in items {
-            item.write(<T as Decode>::decode(decoder)?);
+        let mut bytes = [0_u8; N];
+        decoder.read_bytes(&mut bytes)?;
+        Ok(bytes)
+    }
+}
+
+#[cfg(feature = "simd")]
+impl<const N: usize, const M: u8> Decode for [ImmLaneIdx<M>; N] {
+    #[inline]
+    fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
+        let bytes = <[u8; N]>::decode(decoder)?;
+        let mut any_invalid = false;
+        for &byte in &bytes {
+            any_invalid |= ImmLaneIdx::<M>::try_from(byte).is_err();
         }
-        // Safety: we have decoded and thus initialized all array items successfully.
-        let array = unsafe { array.assume_init() };
+        if any_invalid {
+            return Err(DecodeError::InvalidBitPattern);
+        }
+        // Safety: `ImmLaneIdx<M>` is `#[repr(transparent)]` over `u8`, and every byte
+        // was validated via `ImmLaneIdx::<M>::try_from`.
+        let array = unsafe { mem::transmute_copy::<[u8; N], [ImmLaneIdx<M>; N]>(&bytes) };
         Ok(array)
     }
 }
@@ -305,5 +312,33 @@ impl Decode for () {
     #[inline]
     fn decode<D: Decoder>(_decoder: &mut D) -> Result<Self, DecodeError> {
         Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "simd"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_imm_lane_idx_array_works() {
+        let raw: [u8; 16] = [0, 1, 2, 15, 16, 17, 30, 31, 31, 0, 15, 16, 8, 9, 10, 11];
+        let mut slice: &[u8] = &raw;
+        let decoded = <[ImmLaneIdx<32>; 16]>::decode(&mut slice).unwrap();
+        assert!(slice.is_empty());
+        assert_eq!(decoded.map(u8::from), raw);
+
+        let mut bad = raw;
+        bad[13] = 32;
+        let mut bad_slice: &[u8] = &bad;
+        assert!(matches!(
+            <[ImmLaneIdx<32>; 16]>::decode(&mut bad_slice),
+            Err(DecodeError::InvalidBitPattern)
+        ));
+
+        let mut short_slice: &[u8] = &raw[..15];
+        assert!(matches!(
+            <[ImmLaneIdx<32>; 16]>::decode(&mut short_slice),
+            Err(DecodeError::OutOfBytes)
+        ));
     }
 }
