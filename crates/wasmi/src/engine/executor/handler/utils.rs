@@ -222,7 +222,7 @@ impl_get_value!(
     V128,
 );
 #[cfg(feature = "simd")]
-impl_get_value!([ImmLaneIdx<32>; 16]);
+impl_get_value!([ImmLaneIdx<32>; 16], [ImmLaneIdx<8>; 4], [ImmLaneIdx<4>; 2]);
 
 impl GetValue<u64> for Offset {
     #[inline(always)]
