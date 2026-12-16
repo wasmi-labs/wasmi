@@ -480,14 +480,10 @@ impl Config {
     }
 
     /// Returns the [`WasmFeatures`] represented by the [`Config`].
-    #[cfg(feature = "validate")]
     pub(crate) fn wasm_features(&self) -> WasmFeatures {
-        self.features
-    }
-
-    /// Returns the [`WasmFeatures`] represented by the [`Config`].
-    #[cfg(not(feature = "validate"))]
-    pub(crate) fn wasm_features(&self) -> WasmFeatures {
-        WasmFeatures::default()
+        cfg_select! {
+            feature = "validate" => self.features,
+            _ => WasmFeatures::default(),
+        }
     }
 }

@@ -113,53 +113,34 @@ pub(crate) struct RawSlot(pub(crate) u32);
 /// The number of bytes in a Wasmi cell.
 const CELL_BYTES: u32 = core::mem::size_of::<u64>() as u32;
 
-#[cfg(feature = "slot16")]
 impl From<u16> for RawSlot {
     #[inline]
     fn from(value: u16) -> Self {
-        Self(value)
+        cfg_select! {
+            feature = "slot16" => Self(value),
+            _ => Self(u32::from(value) * CELL_BYTES),
+        }
     }
 }
 
-#[cfg(not(feature = "slot16"))]
-impl From<u16> for RawSlot {
-    #[inline]
-    fn from(value: u16) -> Self {
-        Self(u32::from(value) * CELL_BYTES)
-    }
-}
-
-#[cfg(feature = "slot16")]
 impl From<RawSlot> for u16 {
     #[inline]
     fn from(value: RawSlot) -> Self {
-        value.0
+        cfg_select! {
+            feature = "slot16" => value.0,
+            _ => (value.0 / CELL_BYTES) as _,
+        }
     }
 }
 
-#[cfg(not(feature = "slot16"))]
-impl From<RawSlot> for u16 {
-    #[inline]
-    fn from(value: RawSlot) -> Self {
-        (value.0 / CELL_BYTES) as _
-    }
-}
-
-#[cfg(feature = "slot16")]
 impl RawSlot {
     /// Returns the byte offset of `self`.
     #[inline]
     fn byte_offset(self) -> usize {
-        (u32::from(u16::from(self)) * CELL_BYTES) as _
-    }
-}
-
-#[cfg(not(feature = "slot16"))]
-impl RawSlot {
-    /// Returns the byte offset of `self`.
-    #[inline]
-    fn byte_offset(self) -> usize {
-        self.0 as _
+        cfg_select! {
+            feature = "slot16" => (u32::from(u16::from(self)) * CELL_BYTES) as _,
+            _ => self.0 as _,
+        }
     }
 }
 

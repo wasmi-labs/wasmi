@@ -25,15 +25,11 @@ where
         translator: T,
     ) -> Result<Self, Error> {
         let offset = offset.into().unwrap_or(0);
-        let reader = {
-            #[cfg(feature = "validate")]
-            {
+        let reader = cfg_select! {
+            feature = "validate" => {
                 BinaryReader::new_features(bytes, offset, translator.features())
             }
-            #[cfg(not(feature = "validate"))]
-            {
-                BinaryReader::new(bytes, offset)
-            }
+            _ => BinaryReader::new(bytes, offset),
         };
         let func_body = FunctionBody::new(reader);
         Ok(Self {
