@@ -241,6 +241,8 @@ define_ident!(
     ReplaceLane: replace_lane,
     Swizzle: swizzle,
     I8x16Shuffle: i8x16_shuffle,
+    I32x4Shuffle: i32x4_shuffle,
+    I64x2Shuffle: i64x2_shuffle,
     Q15MulrSat: q15_mulr_sat,
     Narrow: narrow,
     ExtmulLow: extmul_low,

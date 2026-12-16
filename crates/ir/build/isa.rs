@@ -864,6 +864,24 @@ fn add_simd_ops(isa: &mut Isa, config: &Config) {
             Field::new(Ident::Selector, FieldTy::Array16ImmLaneIdx32),
         ],
     ));
+    isa.push_op(GenericOp::new(
+        Ident::I32x4Shuffle,
+        [
+            Field::new(Ident::Result, FieldTy::Slot),
+            Field::new(Ident::Lhs, FieldTy::Slot),
+            Field::new(Ident::Rhs, FieldTy::Slot),
+            Field::new(Ident::Selector, FieldTy::Array4ImmLaneIdx8),
+        ],
+    ));
+    isa.push_op(GenericOp::new(
+        Ident::I64x2Shuffle,
+        [
+            Field::new(Ident::Result, FieldTy::Slot),
+            Field::new(Ident::Lhs, FieldTy::Slot),
+            Field::new(Ident::Rhs, FieldTy::Slot),
+            Field::new(Ident::Selector, FieldTy::Array2ImmLaneIdx4),
+        ],
+    ));
     isa.push_op(GlobalGetOp::new(Ty::V128, OperandKind::Slot));
     isa.push_op(GlobalSetOp::new(Ty::V128, OperandKind::Slot));
     for condition in [OperandKind::Reg, OperandKind::Slot] {
