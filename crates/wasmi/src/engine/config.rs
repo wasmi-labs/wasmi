@@ -468,6 +468,7 @@ impl Config {
     /// Returns the [`CompilationMode`] used for the [`Engine`].
     ///
     /// [`Engine`]: crate::Engine
+    #[inline]
     pub(super) fn get_compilation_mode(&self) -> CompilationMode {
         cfg_select! {
             feature = "compilation-mode" => self.compilation_mode,
