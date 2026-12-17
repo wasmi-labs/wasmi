@@ -1,5 +1,5 @@
 use alloc::boxed::Box;
-use wasmi::{CompilationMode, Config};
+use wasmi::Config;
 
 /// The Wasm configuration.
 ///
@@ -130,6 +130,7 @@ pub extern "C" fn wasmi_config_consume_fuel_set(config: &mut wasm_config_t, enab
 /// Compilation modes supported by the Wasmi execution engine.
 ///
 /// Wraps [`wasmi::CompilationMode`]
+#[cfg(feature = "compilation-mode")]
 #[repr(u8)]
 #[derive(Clone)]
 pub enum wasmi_compilation_mode_t {
@@ -141,11 +142,13 @@ pub enum wasmi_compilation_mode_t {
 /// Sets the compilation mode for the config.
 ///
 /// Wraps [`wasmi::Config::compilation_mode`]
+#[cfg(feature = "compilation-mode")]
 #[unsafe(no_mangle)]
 pub extern "C" fn wasmi_config_compilation_mode_set(
     config: &mut wasm_config_t,
     mode: wasmi_compilation_mode_t,
 ) {
+    use wasmi::CompilationMode;
     use wasmi_compilation_mode_t::*;
     config.inner.compilation_mode(match mode {
         WASMI_COMPILATION_MODE_EAGER => CompilationMode::Eager,

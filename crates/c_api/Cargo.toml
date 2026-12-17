@@ -15,7 +15,7 @@ exclude.workspace = true
 links = "wasmi_c_api"
 
 [dependencies]
-wasmi = { workspace = true, features = ["validate", "compilation-mode"] }
+wasmi = { workspace = true, features = ["validate"] }
 wasmi_c_api_macros = { workspace = true }
 
 [lib]
@@ -24,11 +24,12 @@ test = false
 doctest = false
 
 [features]
-default = ["std", "memory64", "auto-dispatch"]
+default = ["std", "memory64", "auto-dispatch", "compilation-mode"]
 std = ["wasmi/std"]
 memory64 = ["wasmi/memory64"]
 simd = ["wasmi/simd"]
 auto-dispatch = ["wasmi/auto-dispatch"]
+compilation-mode = ["wasmi/compilation-mode"]
 portable-dispatch = ["wasmi/portable-dispatch"]
 indirect-dispatch = ["wasmi/indirect-dispatch"]
 extra-checks = ["wasmi/extra-checks"]
