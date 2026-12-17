@@ -1,6 +1,6 @@
 use anyhow::{Error, anyhow};
 use std::{fs, path::Path};
-use wasmi::{CompilationMode, Config, ExternType, Func, FuncType, Instance, Module, Store};
+use wasmi::{Config, ExternType, Func, FuncType, Instance, Module, Store};
 
 #[cfg(feature = "wasi")]
 pub type StoreContext = wasmi_wasi::WasiCtx;
@@ -31,13 +31,11 @@ impl Context {
         wasm_file: &Path,
         store_ctx: StoreContext,
         fuel: Option<u64>,
-        compilation_mode: CompilationMode,
+        mut config: Config,
     ) -> Result<Self, Error> {
-        let mut config = Config::default();
         if fuel.is_some() {
             config.consume_fuel(true);
         }
-        config.compilation_mode(compilation_mode);
         #[cfg(feature = "validate")]
         {
             config.wasm_custom_page_sizes(true);

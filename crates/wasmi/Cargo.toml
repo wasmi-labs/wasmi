@@ -35,7 +35,7 @@ assert_matches = "1.5"
 criterion = { version = "0.8.2", default-features = false }
 
 [features]
-default = ["stable", "std", "wat", "validate", "memory64", "auto-dispatch"]
+default = ["stable", "std", "wat", "validate", "memory64", "auto-dispatch", "compilation-mode"]
 std = [
     "wasmi_ir/std",
     "wasmi_core/std",
@@ -57,6 +57,7 @@ memory64 = ["wasmi_core/memory64", "wasmi_ir/memory64"]
 validate = ["wasmparser/validate", "wasmparser/features"]
 stable = []
 unstable = []
+compilation-mode = []
 deterministic = ["wasmi_core/deterministic"]
 debug = ["wasmi_ir/debug"]
 

@@ -22,6 +22,7 @@ wasmi = { workspace = true, features = [
     "portable-dispatch",
     "extra-checks",
     "validate",
+    "compilation-mode",
 ] }
 wasmtime = { workspace = true, optional = true, features = [
     "cranelift",

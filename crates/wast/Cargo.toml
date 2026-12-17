@@ -18,6 +18,9 @@ wasmi = { workspace = true, features = ["std", "simd", "validate", "memory64"] }
 wast = { workspace = true, features = ["wasm-module"] }
 anyhow = "1.0"
 
+[dev-dependencies]
+wasmi = { workspace = true, features = ["compilation-mode"] }
+
 [features]
 default = ["stable", "auto-dispatch", "extra-checks", "debug"]
 auto-dispatch = ["wasmi/auto-dispatch"]

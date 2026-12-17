@@ -10,6 +10,13 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 ## Unreleased
 
+### Added
+
+- Added the `compilation-mode` crate feature, enabled by default. [#2172]
+  - Without it, `CompilationMode` and `Config::compilation_mode` do not exist and Wasmi always uses
+    `CompilationMode::LazyTranslation`, shrinking Wasmi's binary size if `validate` is enabled.
+  - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for implementing the feature!
+
 ### Changed
 
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
@@ -40,6 +47,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2169]: https://github.com/wasmi-labs/wasmi/pull/2169
 [#2170]: https://github.com/wasmi-labs/wasmi/pull/2170
 [#2171]: https://github.com/wasmi-labs/wasmi/pull/2171
+[#2172]: https://github.com/wasmi-labs/wasmi/pull/2172
 [#2173]: https://github.com/wasmi-labs/wasmi/pull/2173
 
 ## `2.0.6` - 2026/12/11

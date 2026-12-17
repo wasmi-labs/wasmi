@@ -10,7 +10,7 @@ mod utils;
 
 pub use self::span::{EngineFunc, EngineFuncSpan, EngineFuncSpanIter};
 use self::utils::SmallByteSlice;
-#[cfg(feature = "validate")]
+#[cfg(all(feature = "validate", feature = "compilation-mode"))]
 use super::ValidatingFuncTranslator;
 use super::{
     FuelMeteringFuncTranslator,
@@ -39,7 +39,7 @@ use core::{
     sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 use spin::Mutex;
-#[cfg(feature = "validate")]
+#[cfg(all(feature = "validate", feature = "compilation-mode"))]
 use wasmparser::ValidatorResources;
 use wasmparser::WasmFeatures;
 
@@ -758,7 +758,7 @@ mod state {
 }
 
 /// A function type index into the Wasm module.
-#[cfg(feature = "validate")]
+#[cfg(all(feature = "validate", feature = "compilation-mode"))]
 #[derive(Debug, Copy, Clone)]
 #[repr(transparent)]
 pub struct TypeIndex(u32);
@@ -777,7 +777,7 @@ struct UncompiledFuncEntry {
     /// Optional Wasm validation information.
     ///
     /// This is `Some` if the [`UncompiledFuncEntry`] is to be validated upon compilation.
-    #[cfg(feature = "validate")]
+    #[cfg(all(feature = "validate", feature = "compilation-mode"))]
     validation: Option<(TypeIndex, ValidatorResources)>,
 }
 
@@ -787,11 +787,13 @@ impl UncompiledFuncEntry {
         func_index: FuncIdx,
         bytes: &[u8],
         module: ModuleHeader,
-        #[cfg_attr(not(feature = "validate"), expect(unused_variables))] func_to_validate: impl Into<
-            Option<FuncToValidate>,
-        >,
+        #[cfg_attr(
+            not(all(feature = "validate", feature = "compilation-mode")),
+            expect(unused_variables)
+        )]
+        func_to_validate: impl Into<Option<FuncToValidate>>,
     ) -> Self {
-        #[cfg(feature = "validate")]
+        #[cfg(all(feature = "validate", feature = "compilation-mode"))]
         let validation = func_to_validate.into().map(|func_to_validate| {
             assert_eq!(
                 func_to_validate.index,
@@ -807,7 +809,7 @@ impl UncompiledFuncEntry {
             func_index,
             bytes,
             module,
-            #[cfg(feature = "validate")]
+            #[cfg(all(feature = "validate", feature = "compilation-mode"))]
             validation,
         }
     }
@@ -823,7 +825,10 @@ impl UncompiledFuncEntry {
     ///
     /// - If function translation failed.
     /// - If `ctx` ran out of fuel in case fuel consumption is enabled.
-    #[cfg_attr(not(feature = "validate"), allow(unused_variables))]
+    #[cfg_attr(
+        not(all(feature = "validate", feature = "compilation-mode")),
+        allow(unused_variables)
+    )]
     fn compile(
         &mut self,
         fuel: Option<&mut Fuel>,
@@ -832,7 +837,7 @@ impl UncompiledFuncEntry {
         let func_idx = self.func_index;
         let wasm_bytes = self.bytes.as_slice();
         let needs_validation = cfg_select! {
-            feature = "validate" => self.validation.is_some(),
+            all(feature = "validate", feature = "compilation-mode") => self.validation.is_some(),
             _ => false,
         };
         let len_bytes = wasm_bytes.len() as u64;
@@ -861,11 +866,11 @@ impl UncompiledFuncEntry {
         };
         let mut result = MaybeUninit::uninit();
         let validation = cfg_select! {
-            feature = "validate" => self.validation.take(),
-            _ => <Option<FuncToValidate>>::None,
+            all(feature = "validate", feature = "compilation-mode") => self.validation.take(),
+            _ => <Option<core::convert::Infallible>>::None,
         };
         match validation {
-            #[cfg(feature = "validate")]
+            #[cfg(all(feature = "validate", feature = "compilation-mode"))]
             Some((type_index, resources)) => {
                 let allocs = engine.get_allocs();
                 let translator = FuncTranslator::new(func_idx, module, allocs.0)?;
@@ -907,7 +912,7 @@ impl fmt::Debug for UncompiledFuncEntry {
         dbg.field("func_idx", &self.func_index)
             .field("bytes", &self.bytes)
             .field("module", &self.module);
-        #[cfg(feature = "validate")]
+        #[cfg(all(feature = "validate", feature = "compilation-mode"))]
         dbg.field("validate", &self.validation.is_some());
         dbg.finish()
     }

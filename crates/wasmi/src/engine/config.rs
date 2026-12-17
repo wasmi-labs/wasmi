@@ -27,6 +27,7 @@ pub struct Config {
     /// The configured fuel costs for all Wasm operators.
     operator_cost: OperatorCostStrategy,
     /// The mode of Wasm to Wasmi bytecode compilation.
+    #[cfg(feature = "compilation-mode")]
     compilation_mode: CompilationMode,
     /// Enforced limits for Wasm module parsing and compilation.
     limits: EnforcedLimits,
@@ -36,6 +37,13 @@ pub struct Config {
 ///
 /// Can be configured using [`Config::compilation_mode`].
 #[derive(Debug, Default, Copy, Clone)]
+#[cfg_attr(
+    not(feature = "compilation-mode"),
+    expect(
+        dead_code,
+        reason = "only `LazyTranslation` is used without `compilation-mode`"
+    )
+)]
 pub enum CompilationMode {
     /// The Wasm code is compiled eagerly to Wasmi bytecode.
     Eager,
@@ -74,6 +82,7 @@ impl Default for Config {
             allow_start_fn: true,
             fuel_costs: FuelCostsProvider::default(),
             operator_cost: OperatorCostStrategy::default(),
+            #[cfg(feature = "compilation-mode")]
             compilation_mode: CompilationMode::default(),
             limits: EnforcedLimits::default(),
         }
@@ -429,7 +438,7 @@ impl Config {
     /// This affects the following areas:
     ///
     /// - Lazy translation and validation of functions.
-    ///     - For example if [`CompilationMode::Lazy`] or [`CompilationMode::LazyTranslation`] is used.
+    ///     - For example if `CompilationMode::Lazy` or `CompilationMode::LazyTranslation` is used.
     /// - Copying bytes or values in the following Wasm operator executions:
     ///     - `memory.{grow,copy,fill,init}`
     ///     - `table.{grow,copy,fill,init}`
@@ -450,6 +459,7 @@ impl Config {
     /// By default [`CompilationMode::LazyTranslation`] is used.
     ///
     /// [`Engine`]: crate::Engine
+    #[cfg(feature = "compilation-mode")]
     pub fn compilation_mode(&mut self, mode: CompilationMode) -> &mut Self {
         self.compilation_mode = mode;
         self
@@ -458,8 +468,12 @@ impl Config {
     /// Returns the [`CompilationMode`] used for the [`Engine`].
     ///
     /// [`Engine`]: crate::Engine
+    #[inline]
     pub(super) fn get_compilation_mode(&self) -> CompilationMode {
-        self.compilation_mode
+        cfg_select! {
+            feature = "compilation-mode" => self.compilation_mode,
+            _ => CompilationMode::LazyTranslation,
+        }
     }
 
     /// Sets the [`EnforcedLimits`] enforced by the [`Engine`] for Wasm module parsing and compilation.
