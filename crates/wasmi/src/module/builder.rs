@@ -459,7 +459,7 @@ impl ModuleBuilder {
     }
 
     /// Reserve space for at least `additional` new data segments
-    /// and `len_active_bytes` bytes of active data segments.
+    /// and exactly `len_active_bytes` bytes of active data segments.
     pub fn reserve_data_segments(&mut self, additional: usize, len_active_bytes: usize) {
         self.data_segments.reserve(additional, len_active_bytes);
     }
