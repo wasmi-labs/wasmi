@@ -30,6 +30,9 @@ else()
     set(CARGO_PROFILE_PANIC CARGO_PROFILE_RELEASE_PANIC)
 endif()
 
+# The C headers unconditionally declare `wasmi_config_compilation_mode_set`.
+list(APPEND WASMI_FEATURES --features compilation-mode)
+
 # Sets the Wasmi target directory.
 set(WASMI_TARGET_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../target/${WASMI_TARGET}/${WASMI_BUILD_TYPE})
 if(WASMI_TARGET MATCHES "darwin")
