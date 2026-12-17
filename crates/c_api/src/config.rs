@@ -134,8 +134,8 @@ pub extern "C" fn wasmi_config_consume_fuel_set(config: &mut wasm_config_t, enab
 #[derive(Clone)]
 pub enum wasmi_compilation_mode_t {
     WASMI_COMPILATION_MODE_EAGER,
-    WASMI_COMPILATION_MODE_LAZY_TRANSLATION,
     WASMI_COMPILATION_MODE_LAZY,
+    WASMI_COMPILATION_MODE_LAZY_TRANSLATION,
 }
 
 /// Sets the compilation mode for the config.
