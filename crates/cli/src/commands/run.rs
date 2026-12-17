@@ -7,7 +7,9 @@ use crate::{
 #[cfg(feature = "wasi")]
 use anyhow::Context as _;
 use anyhow::{Error, Result, anyhow, bail};
-use clap::{Parser, ValueEnum};
+use clap::Parser;
+#[cfg(feature = "compilation-mode")]
+use clap::ValueEnum;
 #[cfg(feature = "wasi")]
 use std::path::PathBuf;
 #[cfg(feature = "wasi")]
@@ -59,6 +61,7 @@ pub struct RunCommand {
     invoke: Option<String>,
 
     /// Select Wasmi's mode of compilation.
+    #[cfg(feature = "compilation-mode")]
     #[clap(long = "compilation-mode", value_enum, default_value_t=CompilationMode::LazyTranslation)]
     compilation_mode: CompilationMode,
 
@@ -94,7 +97,7 @@ impl Command for RunCommand {
     fn execute(self) -> Result<(), Error> {
         let wasm_file = self.module();
         let wasi_ctx = self.store_context()?;
-        let mut ctx = Context::new(wasm_file, wasi_ctx, self.fuel(), self.compilation_mode())?;
+        let mut ctx = Context::new(wasm_file, wasi_ctx, self.fuel(), self.config())?;
         let (func_name, func) = self.invoked_name_and_func(&ctx)?;
         let ty = func.ty(ctx.store());
         let func_args = utils::decode_func_args(&ty, self.args())?;
@@ -206,9 +209,15 @@ impl RunCommand {
         self.fuel
     }
 
-    /// Returns `true` if lazy Wasm compilation is enabled.
-    fn compilation_mode(&self) -> wasmi::CompilationMode {
-        self.compilation_mode.into()
+    /// Returns the [`Config`] selected by the CLI arguments.
+    ///
+    /// [`Config`]: wasmi::Config
+    fn config(&self) -> wasmi::Config {
+        #[cfg_attr(not(feature = "compilation-mode"), expect(unused_mut))]
+        let mut config = wasmi::Config::default();
+        #[cfg(feature = "compilation-mode")]
+        config.compilation_mode(self.compilation_mode.into());
+        config
     }
 
     /// Returns `true` if verbose messaging is enabled.
@@ -341,6 +350,7 @@ impl FromStr for KeyValue {
 }
 
 /// The chosen Wasmi compilation mode.
+#[cfg(feature = "compilation-mode")]
 #[derive(Debug, Default, Copy, Clone, ValueEnum)]
 enum CompilationMode {
     Eager,
@@ -349,6 +359,7 @@ enum CompilationMode {
     Lazy,
 }
 
+#[cfg(feature = "compilation-mode")]
 impl From<CompilationMode> for wasmi::CompilationMode {
     fn from(mode: CompilationMode) -> Self {
         match mode {
