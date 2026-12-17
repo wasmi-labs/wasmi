@@ -101,9 +101,15 @@ WASMI_CONFIG_PROP(void, wasm_extended_const, bool)
 WASMI_CONFIG_PROP(void, floats, bool)
 
 /**
+ * \brief Specifier for how Wasmi compiles Wasm bytecode, values are in
+ * #wasmi_compilation_mode_enum
+ */
+typedef uint8_t wasmi_compilation_mode_t;
+
+/**
  * \brief Different ways Wasmi can compile Wasm bytecode into Wasmi bytecode.
  *
- * The default value is #WASMI_COMPILATION_MODE_EAGER.
+ * The default value is #WASMI_COMPILATION_MODE_LAZY_TRANSLATION.
  */
 enum wasmi_compilation_mode_enum {
   /// Wasmi compiles and validates Wasm bytecode eagerly.
@@ -116,12 +122,11 @@ enum wasmi_compilation_mode_enum {
 };
 
 /**
- * \brief Whether or not to floating Wasm point types and operations are
- * enabled.
+ * \brief The mode Wasmi uses to compile Wasm bytecode into Wasmi bytecode.
  *
- * Default value: #WASMI_COMPILATION_MODE_EAGER
+ * Default value: #WASMI_COMPILATION_MODE_LAZY_TRANSLATION
  */
-WASMI_CONFIG_PROP(void, compilation_mode, enum wasmi_compilation_mode_enum)
+WASMI_CONFIG_PROP(void, compilation_mode, wasmi_compilation_mode_t)
 
 #undef WASMI_CONFIG_PROP
 
