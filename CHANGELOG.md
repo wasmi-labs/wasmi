@@ -22,7 +22,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 ### Fixed
 
-- Fixed the Wasmi C-API's `wasmi_config_compilation_mode_set` mixing up `WASMI_COMPILATION_MODE_LAZY` and `WASMI_COMPILATION_MODE_LAZY_TRANSLATION`.
+- Fixed the Wasmi C-API's `wasmi_config_compilation_mode_set` mixing up `WASMI_COMPILATION_MODE_LAZY` and `WASMI_COMPILATION_MODE_LAZY_TRANSLATION`. [#2173]
 - Fixed undefined behavior in `wasmi_ir`'s `Decode` impl for `[T; N]` if `T` has drop glue. [#2165]
   - Wasmi itself was not affected since all its decoded array items are `Copy`.
   - Thanks to [Kyuwon Cho](https://github.com/ChoKyuWon) for reporting the issue!
@@ -39,6 +39,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2169]: https://github.com/wasmi-labs/wasmi/pull/2169
 [#2170]: https://github.com/wasmi-labs/wasmi/pull/2170
 [#2171]: https://github.com/wasmi-labs/wasmi/pull/2171
+[#2173]: https://github.com/wasmi-labs/wasmi/pull/2173
 
 ## `2.0.6` - 2026/12/11
 
