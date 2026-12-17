@@ -438,7 +438,7 @@ impl Config {
     /// This affects the following areas:
     ///
     /// - Lazy translation and validation of functions.
-    ///     - For example if [`CompilationMode::Lazy`] or [`CompilationMode::LazyTranslation`] is used.
+    ///     - For example if `CompilationMode::Lazy` or `CompilationMode::LazyTranslation` is used.
     /// - Copying bytes or values in the following Wasm operator executions:
     ///     - `memory.{grow,copy,fill,init}`
     ///     - `table.{grow,copy,fill,init}`
