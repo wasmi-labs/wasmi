@@ -85,7 +85,7 @@ pub struct DataSegments {
     /// All data segments.
     segments: Box<[DataSegment]>,
     /// All bytes from all active data segments.
-    bytes: Vec<u8>,
+    bytes: Box<[u8]>,
 }
 
 impl DataSegments {
@@ -159,7 +159,7 @@ impl DataSegmentsBuilder {
     pub fn finish(self) -> DataSegments {
         DataSegments {
             segments: self.segments.into(),
-            bytes: self.bytes,
+            bytes: self.bytes.into_boxed_slice(),
         }
     }
 }
