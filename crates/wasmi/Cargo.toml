@@ -57,10 +57,6 @@ memory64 = ["wasmi_core/memory64", "wasmi_ir/memory64"]
 validate = ["wasmparser/validate", "wasmparser/features"]
 stable = []
 unstable = []
-# Enables `CompilationMode` and `Config::compilation_mode`.
-#
-# When disabled, Wasmi always uses `CompilationMode::LazyTranslation`
-# and does not link the code of the other compilation modes.
 compilation-mode = []
 deterministic = ["wasmi_core/deterministic"]
 debug = ["wasmi_ir/debug"]
