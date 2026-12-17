@@ -432,7 +432,16 @@ impl ModuleParser {
             // Also benchmarks show that validation of the data section can be very costly.
             validator.data_section(&section)?;
         }
-        builder.reserve_data_segments(section.count() as usize);
+        // Parsing a segment does not copy its bytes, so this extra pass is cheap.
+        // Parse errors are reported by the loop below.
+        let len_active_bytes = section
+            .clone()
+            .into_iter()
+            .map_while(Result::ok)
+            .filter(|segment| matches!(segment.kind, wasmparser::DataKind::Active { .. }))
+            .map(|segment| segment.data.len())
+            .sum();
+        builder.reserve_data_segments(section.count() as usize, len_active_bytes);
         for segment in section {
             builder.push_data_segment(segment?)?;
         }
