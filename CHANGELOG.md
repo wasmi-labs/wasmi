@@ -26,6 +26,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - `i8x16.shuffle` and `i8x16.swizzle` now use branchless implementations. [#2171]
   - `i8x16.shuffle` operators that move whole 32-bit or 64-bit lanes now use dedicated faster operators. [#2170]
   - Thanks to [9il](https://github.com/9il) for raising the issue and providing a benchmark! [#2168]
+- Reduced the memory usage of `Module`s with active data segments by reserving the exact number of bytes needed. [#2174]
+  - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for implementing the improvement!
 
 ### Fixed
 
@@ -49,6 +51,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2171]: https://github.com/wasmi-labs/wasmi/pull/2171
 [#2172]: https://github.com/wasmi-labs/wasmi/pull/2172
 [#2173]: https://github.com/wasmi-labs/wasmi/pull/2173
+[#2174]: https://github.com/wasmi-labs/wasmi/pull/2174
 
 ## `2.0.6` - 2026/12/11
 
