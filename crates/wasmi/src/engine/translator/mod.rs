@@ -23,9 +23,9 @@ use crate::{
 };
 use alloc::vec::Vec;
 use core::{fmt, mem};
+use wasmparser::{BinaryReader, OperatorsReader, VisitOperator, WasmFeatures};
 #[cfg(feature = "validate")]
 use wasmparser::{BinaryReaderError, FuncValidatorAllocations};
-use wasmparser::{VisitOperator, WasmFeatures};
 
 /// The used function validator type.
 #[cfg(feature = "validate")]
@@ -142,6 +142,20 @@ pub trait WasmTranslator<'parser>:
     /// This information is mainly required for properly locating translation errors.
     fn update_pos(&mut self, pos: u64);
 
+    /// Translates the Wasm operators of `reader` and returns the offset after the final `end`.
+    fn translate_operators(&mut self, reader: BinaryReader<'parser>) -> Result<u64, Error>
+    where
+        Self: Sized,
+    {
+        let mut reader = OperatorsReader::new(reader);
+        while !reader.eof() {
+            self.update_pos(reader.original_position());
+            reader.visit_operator(self)??;
+        }
+        reader.finish()?;
+        Ok(reader.original_position())
+    }
+
     /// Finishes constructing the Wasm function translation.
     ///
     /// # Note
@@ -184,6 +198,13 @@ impl<T> ValidatingFuncTranslator<T> {
 }
 
 #[cfg(feature = "validate")]
+impl<T> wasmparser::FrameStack for ValidatingFuncTranslator<T> {
+    fn current_frame(&self) -> Option<wasmparser::FrameKind> {
+        self.validator.get_control_frame(0).map(|frame| frame.kind)
+    }
+}
+
+#[cfg(feature = "validate")]
 impl<'parser, T> WasmTranslator<'parser> for ValidatingFuncTranslator<T>
 where
     T: WasmTranslator<'parser>,
@@ -219,6 +240,16 @@ where
 
     fn update_pos(&mut self, pos: u64) {
         self.pos = pos;
+    }
+
+    fn translate_operators(&mut self, mut reader: BinaryReader<'parser>) -> Result<u64, Error> {
+        // Note: unlike `OperatorsReader`, `BinaryReader` uses the validator's control frames.
+        while !reader.eof() {
+            self.update_pos(reader.original_position());
+            reader.visit_operator(self)??;
+        }
+        reader.finish_expression(self)?;
+        Ok(reader.original_position())
     }
 
     fn finish(self, finalize: impl FnOnce(CompiledFuncEntry)) -> Result<Self::Allocations, Error> {
