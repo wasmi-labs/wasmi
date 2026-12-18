@@ -3,7 +3,7 @@ use crate::{
     engine::{CompiledFuncEntry, WasmOperator, WasmTranslator, translator::FuncTranslator},
 };
 use alloc::vec::Vec;
-use wasmparser::{VisitOperator, WasmFeatures};
+use wasmparser::{FrameKind, FrameStack, VisitOperator, WasmFeatures};
 
 macro_rules! impl_visit_operator_for_fuel_metering {
     ( @mvp $($rest:tt)* ) => {
@@ -85,6 +85,13 @@ impl<'a> VisitOperator<'a> for FuelMeteringFuncTranslator {
 #[cfg(feature = "simd")]
 impl<'a> wasmparser::VisitSimdOperator<'a> for FuelMeteringFuncTranslator {
     wasmparser::for_each_visit_simd_operator!(impl_visit_operator_for_fuel_metering);
+}
+
+impl FrameStack for FuelMeteringFuncTranslator {
+    #[inline]
+    fn current_frame(&self) -> Option<FrameKind> {
+        self.0.current_frame()
+    }
 }
 
 impl<'a> WasmTranslator<'a> for FuelMeteringFuncTranslator {

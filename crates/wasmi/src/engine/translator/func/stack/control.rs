@@ -465,6 +465,16 @@ impl ControlStack {
         })
     }
 
+    /// Returns the [`ControlFrameKind`] of the top-most [`ControlFrame`] if any.
+    #[inline]
+    pub fn last_kind(&self) -> Option<ControlFrameKind> {
+        let kind = match self.frames.last()? {
+            ControlFrame::Unreachable(kind) => *kind,
+            frame => frame.kind(),
+        };
+        Some(kind)
+    }
+
     /// Returns an exclusive reference to the [`ControlFrame`] at `depth` if any.
     pub fn get_mut(&mut self, depth: usize) -> ControlFrameMut<'_> {
         let height = self.height();
