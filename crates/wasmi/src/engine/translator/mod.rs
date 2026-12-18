@@ -25,7 +25,7 @@ use alloc::vec::Vec;
 use core::{fmt, mem};
 #[cfg(feature = "validate")]
 use wasmparser::{BinaryReaderError, FuncValidatorAllocations};
-use wasmparser::{VisitOperator, WasmFeatures};
+use wasmparser::{FrameStack, VisitOperator, WasmFeatures};
 
 /// The used function validator type.
 #[cfg(feature = "validate")]
@@ -73,8 +73,11 @@ impl<'a, T> VisitSimdOperator<'a> for T where
 }
 
 /// A WebAssembly (Wasm) function translator.
+///
+/// Its [`FrameStack`] provides the control frames that the Wasm parser uses to check the
+/// syntactic structure of the function body, so the parser need not track them itself.
 pub trait WasmTranslator<'parser>:
-    VisitOperator<'parser, Output = Result<(), Error>> + VisitSimdOperator<'parser>
+    VisitOperator<'parser, Output = Result<(), Error>> + VisitSimdOperator<'parser> + FrameStack
 {
     /// The reusable allocations required by the [`WasmTranslator`].
     ///
@@ -180,6 +183,13 @@ impl<T> ValidatingFuncTranslator<T> {
         validate(&mut self.validator)?;
         translate(&mut self.translator)?;
         Ok(())
+    }
+}
+
+#[cfg(feature = "validate")]
+impl<T> FrameStack for ValidatingFuncTranslator<T> {
+    fn current_frame(&self) -> Option<wasmparser::FrameKind> {
+        self.validator.get_control_frame(0).map(|frame| frame.kind)
     }
 }
 
@@ -427,6 +437,14 @@ impl LazyFuncTranslator {
             module,
             validation: Validation::Unchecked(features),
         }
+    }
+}
+
+impl FrameStack for LazyFuncTranslator {
+    #[inline]
+    fn current_frame(&self) -> Option<wasmparser::FrameKind> {
+        // Note: never queried since `LazyFuncTranslator` is setup-only.
+        None
     }
 }
 

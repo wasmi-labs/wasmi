@@ -82,13 +82,14 @@ where
     ///
     /// Returns the offset of the `End` Wasm operator.
     fn translate_operators(&mut self) -> Result<u64, Error> {
-        let mut reader = self.func_body.get_operators_reader()?;
+        // Note: the reader checks the control frames of the translator's `FrameStack`.
+        let mut reader = self.func_body.get_binary_reader_for_operators()?;
         while !reader.eof() {
             let pos = reader.original_position();
             self.translator.update_pos(pos);
             reader.visit_operator(&mut self.translator)??;
         }
-        reader.finish()?;
+        reader.finish_expression(&self.translator)?;
         Ok(reader.original_position())
     }
 }

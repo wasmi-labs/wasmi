@@ -478,6 +478,12 @@ impl Stack {
         self.controls.get(depth)
     }
 
+    /// Returns the [`ControlFrameKind`] of the top-most [`ControlFrame`] if any.
+    #[inline]
+    pub fn peek_control_kind(&self) -> Option<ControlFrameKind> {
+        self.controls.last_kind()
+    }
+
     /// Returns an exclusive reference to the [`ControlFrame`] at `depth`.
     ///
     /// # Note

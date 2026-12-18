@@ -97,7 +97,7 @@ use crate::{
 };
 use alloc::vec::Vec;
 use core::{convert::identity, mem};
-use wasmparser::{MemArg, MemArgTarget, WasmFeatures};
+use wasmparser::{FrameKind, FrameStack, MemArg, MemArgTarget, WasmFeatures};
 
 /// Type concerned with translating from Wasm bytecode to Wasmi bytecode.
 #[derive(Debug)]
@@ -160,6 +160,19 @@ impl Reset for FuncTranslatorAllocations {
         self.layout.reset();
         self.instrs.reset();
         self.immediates.clear();
+    }
+}
+
+impl FrameStack for FuncTranslator {
+    #[inline]
+    fn current_frame(&self) -> Option<FrameKind> {
+        let kind = match self.stack.peek_control_kind()? {
+            ControlFrameKind::Block => FrameKind::Block,
+            ControlFrameKind::Loop => FrameKind::Loop,
+            ControlFrameKind::If => FrameKind::If,
+            ControlFrameKind::Else => FrameKind::Else,
+        };
+        Some(kind)
     }
 }
 
