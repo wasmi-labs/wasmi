@@ -156,7 +156,7 @@ impl ConstExpr {
             }
         }
         reader
-            .ensure_end()
+            .finish()
             .expect("Wasm validation requires const expressions to have an `end`");
         let last = next.expect("Wasm validation requires const expressions to be non-empty");
         let ops = match ops.is_empty() {

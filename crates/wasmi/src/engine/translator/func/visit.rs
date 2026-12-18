@@ -32,6 +32,7 @@ use crate::{
     ir::Op,
     module::{self, MemoryIdx, TableIdx, WasmiValueType},
 };
+use alloc::vec::Vec;
 use wasmparser::VisitOperator;
 
 macro_rules! impl_visit_operator {
@@ -46,6 +47,10 @@ macro_rules! impl_visit_operator {
     };
     ( @bulk_memory $($rest:tt)* ) => {
         impl_visit_operator!(@@skipped $($rest)*);
+    };
+    ( @reference_types TypedSelectMulti $($rest:tt)* ) => {
+        // Note: multi-value `select` is invalid Wasm.
+        impl_visit_operator!(@unsupported TypedSelectMulti $($rest)*);
     };
     ( @reference_types $($rest:tt)* ) => {
         impl_visit_operator!(@@skipped $($rest)*);
