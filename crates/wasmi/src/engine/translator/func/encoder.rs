@@ -17,7 +17,7 @@ use crate::{
     ir::{self, BlockFuel, BranchOffset, Encode as _, Op, OpCode},
 };
 use alloc::vec::Vec;
-use core::{cmp, fmt, iter, marker::PhantomData};
+use core::{cmp, convert::Infallible, fmt, iter, marker::PhantomData};
 
 /// Fuel amount required by certain operators.
 type FuelUsed = u64;
@@ -134,16 +134,18 @@ impl EncodedOps {
     }
 }
 
-impl ir::Encoder for EncodedOps {
+/// An encoder backed by a buffer with space for the entire item.
+struct ReservedEncoder<'a>(&'a mut EncodedOps);
+
+impl ir::Encoder for ReservedEncoder<'_> {
     type Pos = BytePos;
-    type Error = TranslationError;
+    type Error = Infallible;
 
     fn write_bytes(&mut self, bytes: &[u8]) -> Result<Self::Pos, Self::Error> {
-        let pos = self.buffer.len();
-        if self.buffer.try_reserve(bytes.len()).is_err() {
-            return Err(TranslationError::OutOfSystemMemory);
-        }
-        self.buffer.extend(bytes);
+        let buffer = &mut self.0.buffer;
+        let pos = buffer.len();
+        debug_assert!(bytes.len() <= buffer.capacity() - pos);
+        buffer.extend_from_slice(bytes);
         Ok(BytePos::from(pos))
     }
 
@@ -156,8 +158,8 @@ impl ir::Encoder for EncodedOps {
         pos: Self::Pos,
         _branch_offset: BranchOffset,
     ) -> Result<(), Self::Error> {
-        debug_assert!(self.temp.is_none());
-        self.temp = Some(ReportingPos::BranchOffset(pos.into()));
+        debug_assert!(self.0.temp.is_none());
+        self.0.temp = Some(ReportingPos::BranchOffset(pos.into()));
         Ok(())
     }
 
@@ -166,8 +168,8 @@ impl ir::Encoder for EncodedOps {
         pos: Self::Pos,
         _block_fuel: ir::BlockFuel,
     ) -> Result<(), Self::Error> {
-        debug_assert!(self.temp.is_none());
-        self.temp = Some(ReportingPos::BlockFuel(pos.into()));
+        debug_assert!(self.0.temp.is_none());
+        self.0.temp = Some(ReportingPos::BlockFuel(pos.into()));
         Ok(())
     }
 }
@@ -400,7 +402,7 @@ impl OpEncoder {
         let consumed_fuel = BlockFuel::from(1);
         self.commit_staged_if_any()?;
         self.pad_to_op_alignment()?;
-        Op::consume_fuel(consumed_fuel).encode(&mut self.ops)?;
+        self.encode_impl(Op::consume_fuel(consumed_fuel))?;
         let Some(ReportingPos::BlockFuel(pos)) = self.ops.take_reporting_pos() else {
             unreachable!("expected encoded `BlockFuel` entry but found none")
         };
@@ -442,8 +444,14 @@ impl OpEncoder {
     where
         T: ir::Encode,
     {
-        let pos = self.ops.next_pos();
-        op.encode(&mut self.ops)?;
+        let max_size = T::MAX_SIZE + T::MAX_OP_CODES * OP_CODE_SIZE;
+        self.ops
+            .buffer
+            .try_reserve(max_size)
+            .map_err(|_| TranslationError::OutOfSystemMemory)?;
+        let start = self.ops.buffer.len();
+        let Ok(pos) = op.encode(&mut ReservedEncoder(&mut self.ops));
+        debug_assert!(self.ops.buffer.len() - start <= max_size);
         Ok(Pos::from(pos))
     }
 
@@ -462,6 +470,10 @@ impl OpEncoder {
         let len = self.ops.buffer.len();
         let aligned_len = len.next_multiple_of(ALIGN);
         let padding_len = aligned_len - len;
+        self.ops
+            .buffer
+            .try_reserve(padding_len)
+            .map_err(|_| TranslationError::OutOfSystemMemory)?;
         self.ops.buffer.extend(iter::repeat_n(0_u8, padding_len));
         Ok(())
     }
@@ -680,6 +692,13 @@ impl<'a> ir::Encoder for SliceEncoder<'a> {
         Ok(())
     }
 }
+
+/// Number of bytes written by [`encode_op_code`].
+const OP_CODE_SIZE: usize = if cfg!(feature = "indirect-dispatch") {
+    u16::MAX_SIZE
+} else {
+    usize::MAX_SIZE
+};
 
 /// Encodes an [`OpCode`] to a generic [`ir::Encoder`].
 fn encode_op_code<E: ir::Encoder>(encoder: &mut E, code: OpCode) -> Result<E::Pos, E::Error> {
