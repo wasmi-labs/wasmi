@@ -32,6 +32,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Validation is stricter, e.g. passive data segments and the data count section require `bulk-memory`
     and function bodies larger than 7,654,321 bytes are rejected.
   - Validation now accepts up to 100,000 tables per module, up from 100.
+  - Follow-Ups:
+    - Improved Wasm validation performance by no longer tracking control frames twice per function body. [#2178]
 
 ### Fixed
 
@@ -50,6 +52,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
+[#2178]: https://github.com/wasmi-labs/wasmi/pull/2178
 [#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
 [#2167]: https://github.com/wasmi-labs/wasmi/pull/2167
 [#2168]: https://github.com/wasmi-labs/wasmi/pull/2168
