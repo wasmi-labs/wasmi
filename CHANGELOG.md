@@ -34,6 +34,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Validation now accepts up to 100,000 tables per module, up from 100.
   - Follow-Ups:
     - Improved Wasm validation performance by no longer tracking control frames twice per function body. [#2178]
+    - Function local declarations are now decoded once instead of twice. [#2163]
 
 ### Fixed
 
@@ -53,6 +54,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
 [#2178]: https://github.com/wasmi-labs/wasmi/pull/2178
+[#2163]: https://github.com/wasmi-labs/wasmi/issues/2163
 [#2165]: https://github.com/wasmi-labs/wasmi/issues/2165
 [#2167]: https://github.com/wasmi-labs/wasmi/pull/2167
 [#2168]: https://github.com/wasmi-labs/wasmi/pull/2168
