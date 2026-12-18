@@ -48,8 +48,8 @@ where
             let allocations = self.translator.finish(finalize)?;
             return Ok(allocations);
         }
-        self.translate_locals()?;
-        let offset = self.translate_operators()?;
+        let reader = self.translate_locals()?;
+        let offset = self.translate_operators(reader)?;
         let allocations = self.finish(offset, finalize)?;
         Ok(allocations)
     }
@@ -65,7 +65,9 @@ where
     }
 
     /// Translates local variables of the Wasm function.
-    fn translate_locals(&mut self) -> Result<(), Error> {
+    ///
+    /// Returns the reader positioned at the first Wasm operator.
+    fn translate_locals(&mut self) -> Result<BinaryReader<'parser>, Error> {
         let mut reader = self.func_body.get_locals_reader()?;
         let len_locals = reader.get_count();
         for _ in 0..len_locals {
@@ -75,15 +77,14 @@ where
             self.translator.translate_locals(amount, value_type)?;
         }
         self.translator.finish_translate_locals()?;
-        Ok(())
+        Ok(reader.get_binary_reader())
     }
 
     /// Translates the Wasm operators of the Wasm function.
     ///
     /// Returns the offset of the `End` Wasm operator.
-    fn translate_operators(&mut self) -> Result<u64, Error> {
+    fn translate_operators(&mut self, mut reader: BinaryReader<'parser>) -> Result<u64, Error> {
         // Note: the reader checks the control frames of the translator's `FrameStack`.
-        let mut reader = self.func_body.get_binary_reader_for_operators()?;
         while !reader.eof() {
             let pos = reader.original_position();
             self.translator.update_pos(pos);
