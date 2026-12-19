@@ -12,20 +12,20 @@ pub struct MemoryType {
 impl MemoryType {
     /// Creates a new memory type with minimum and optional maximum pages.
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// - If the `minimum` pages exceeds the `maximum` pages.
     /// - If the `minimum` or `maximum` pages are out of bounds.
-    pub fn new(minimum: u32, maximum: Option<u32>) -> Self {
+    pub fn new(minimum: u32, maximum: Option<u32>) -> Result<Self, MemoryError> {
         let mut b = Self::builder();
         b.min(u64::from(minimum));
         b.max(maximum.map(u64::from));
-        b.build().unwrap()
+        b.build()
     }
 
     /// Creates a new 64-bit memory type with minimum and optional maximum pages.
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// - If the `minimum` pages exceeds the `maximum` pages.
     /// - If the `minimum` or `maximum` pages are out of bounds.
@@ -34,12 +34,12 @@ impl MemoryType {
     ///
     /// [Wasm `memory64` proposal]: https://github.com/WebAssembly/memory64
     #[cfg(feature = "memory64")]
-    pub fn new64(minimum: u64, maximum: Option<u64>) -> Self {
+    pub fn new64(minimum: u64, maximum: Option<u64>) -> Result<Self, MemoryError> {
         let mut b = Self::builder();
         b.memory64(true);
         b.min(minimum);
         b.max(maximum);
-        b.build().unwrap()
+        b.build()
     }
 
     /// Returns a [`MemoryTypeBuilder`] to incrementally construct a [`MemoryType`].
