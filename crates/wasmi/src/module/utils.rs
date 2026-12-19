@@ -49,7 +49,7 @@ impl FromWasmparser<wasmparser::TableType> for TableType {
         let element = WasmiRefType::from(table_type.element_type).into_inner();
         let minimum: u64 = table_type.initial;
         let maximum: Option<u64> = table_type.maximum;
-        match table_type.table64 {
+        let table_type = match table_type.table64 {
             true => Self::new64(element, minimum, maximum),
             false => {
                 let Ok(minimum) = u32::try_from(minimum) else {
@@ -60,7 +60,9 @@ impl FromWasmparser<wasmparser::TableType> for TableType {
                 };
                 Self::new(element, minimum, maximum)
             }
-        }
+        };
+        table_type
+            .unwrap_or_else(|err| panic!("received invalid `TableType` from `wasmparser`: {err}"))
     }
 }
 
