@@ -48,8 +48,8 @@ wasm-smith = "0.264.0"
 wasmprinter = { version = "0.264.0", default-features = false }
 
 # Wasmtime dependencies
-wasi-common = { version = "36.0.0", default-features = false }
-wiggle = { version = "36.0.0", default-features = false }
+wasi-common = { version = "41.0.4", default-features = false }
+wiggle = { version = "41.0.4", default-features = false }
 wasmtime = { version = "51.0.2", default-features = false }
 
 [profile.bench]
