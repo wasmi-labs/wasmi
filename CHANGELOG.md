@@ -45,6 +45,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Thanks to [Kyuwon Cho](https://github.com/ChoKyuWon) for reporting the issue!
 - Fixed a panic when a function body has operators after its final `end`. [#2161]
   - Thanks to [svailsa](https://github.com/svailsa) for reporting the bug!
+- Fixed an abort instead of an out-of-memory error when padding encoded operators during translation fails to allocate. [#2176]
+  - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for finding the issue!
 
 ### Internal
 
@@ -64,6 +66,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2172]: https://github.com/wasmi-labs/wasmi/pull/2172
 [#2173]: https://github.com/wasmi-labs/wasmi/pull/2173
 [#2174]: https://github.com/wasmi-labs/wasmi/pull/2174
+[#2176]: https://github.com/wasmi-labs/wasmi/pull/2176
 
 ## `2.0.6` - 2026/12/11
 
