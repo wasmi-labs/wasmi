@@ -1,6 +1,7 @@
 use crate::{
     RefType,
     core::{CoreTableType, IndexType},
+    errors::TableError,
 };
 
 /// A Wasm table descriptor.
@@ -12,12 +13,11 @@ pub struct TableType {
 impl TableType {
     /// Creates a new [`TableType`].
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// If `min` is greater than `max`.
-    pub fn new(element: RefType, min: u32, max: Option<u32>) -> Self {
-        let core = CoreTableType::new(element, min, max);
-        Self { core }
+    pub fn new(element: RefType, min: u32, max: Option<u32>) -> Result<Self, TableError> {
+        CoreTableType::new(element, min, max).map(|core| Self { core })
     }
 
     /// Creates a new [`TableType`] with a 64-bit index type.
@@ -28,12 +28,11 @@ impl TableType {
     ///
     /// [Wasm `memory64` proposal]: https://github.com/WebAssembly/memory64
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// If `min` is greater than `max`.
-    pub fn new64(element: RefType, min: u64, max: Option<u64>) -> Self {
-        let core = CoreTableType::new64(element, min, max);
-        Self { core }
+    pub fn new64(element: RefType, min: u64, max: Option<u64>) -> Result<Self, TableError> {
+        CoreTableType::new64(element, min, max).map(|core| Self { core })
     }
 
     /// Returns `true` if this is a 64-bit [`TableType`].
