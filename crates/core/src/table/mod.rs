@@ -88,6 +88,7 @@ impl Table {
             self.size(),
             self.ty().maximum(),
         )
+        .unwrap_or_else(|err| panic!("invalid dynamic `TableType`: {err}"))
     }
 
     /// Returns the current size of the [`Table`].

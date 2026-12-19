@@ -1,7 +1,7 @@
 use crate::{RefType, TableType};
 
 fn table_type(element: RefType, minimum: u32, maximum: impl Into<Option<u32>>) -> TableType {
-    TableType::new(element, minimum, maximum.into())
+    TableType::new(element, minimum, maximum.into()).unwrap()
 }
 
 #[test]
