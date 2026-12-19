@@ -21,7 +21,7 @@ fn memory_copy_between_aliased_imports() -> Result<(), wasmi::Error> {
     let engine = Engine::default();
     let mut store = Store::new(&engine, ());
     // The same memory is provided for both imports, so `$mem0` and `$mem1` alias it.
-    let mem = Memory::new(&mut store, MemoryType::new(1, None))?;
+    let mem = Memory::new(&mut store, MemoryType::new(1, None)?)?;
     let module = Module::new(&engine, COPY_MEMORY_WASM)?;
     let instance = Instance::new(&mut store, &module, &[mem.into(), mem.into()])?;
     let copy = instance.get_typed_func::<(u32, u32, u32), ()>(&mut store, "copy")?;
@@ -58,7 +58,7 @@ fn table_copy_between_aliased_imports() -> Result<(), wasmi::Error> {
     // The same table is provided for both imports, so `$t0` and `$t1` alias it.
     let table = Table::new(
         &mut store,
-        TableType::new(RefType::Func, 2, None),
+        TableType::new(RefType::Func, 2, None)?,
         Ref::null(RefType::Func),
     )?;
     let module = Module::new(&engine, COPY_TABLE_WASM)?;

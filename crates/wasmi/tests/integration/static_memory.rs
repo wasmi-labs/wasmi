@@ -17,7 +17,7 @@ fn memory_grow_beyond_static_buffer() -> Result<(), wasmi::Error> {
     let engine = Engine::default();
     let mut store = Store::new(&engine, ());
     let buffer = unsafe { &mut *addr_of_mut!(BUFFER) };
-    let mem = Memory::new_static(&mut store, MemoryType::new(1, None), buffer)?;
+    let mem = Memory::new_static(&mut store, MemoryType::new(1, None)?, buffer)?;
     let module = Module::new(&engine, WASM)?;
     let instance = Instance::new(&mut store, &module, &[mem.into()])?;
     let grow = instance.get_typed_func::<i32, i32>(&mut store, "grow")?;
