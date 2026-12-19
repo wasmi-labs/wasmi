@@ -76,15 +76,15 @@ impl WastRunner {
     /// Sets up the Wasm spec testsuite module for `self`.
     pub fn register_spectest(&mut self) -> Result<(), wasmi::Error> {
         let Self { store, .. } = self;
-        let default_memory = Memory::new(&mut *store, MemoryType::new(1, Some(2)))?;
+        let default_memory = Memory::new(&mut *store, MemoryType::new(1, Some(2))?)?;
         let default_table = Table::new(
             &mut *store,
-            TableType::new(RefType::Func, 10, Some(20)),
+            TableType::new(RefType::Func, 10, Some(20))?,
             Ref::default_for_ty(RefType::Func),
         )?;
         let table64 = Table::new(
             &mut *store,
-            TableType::new64(RefType::Func, 0, None),
+            TableType::new64(RefType::Func, 0, None)?,
             Ref::default_for_ty(RefType::Func),
         )?;
         let global_i32 = Global::new(&mut *store, Val::I32(666), Mutability::Const);
@@ -162,7 +162,7 @@ impl WastRunner {
             .func_wrap("wasmitest", "iota-3", |v0: i64| -> (i64, i64, i64) {
                 (v0.wrapping_add(1), v0.wrapping_add(2), v0.wrapping_add(3))
             })?;
-        let memory = Memory::new(&mut self.store, MemoryType::new(0, None))?;
+        let memory = Memory::new(&mut self.store, MemoryType::new(0, None)?)?;
         self.linker.define("wasmitest", "memory", memory)?;
         self.linker.func_wrap(
             "wasmitest",
