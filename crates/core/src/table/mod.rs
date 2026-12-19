@@ -88,6 +88,7 @@ impl Table {
             self.size(),
             self.ty().maximum(),
         )
+        .expect("must result in valid table type due to invariants")
     }
 
     /// Returns the current size of the [`Table`].

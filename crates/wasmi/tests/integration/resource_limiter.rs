@@ -222,7 +222,7 @@ fn test_table_traps_on_limited_growth() -> Result<(), Error> {
 fn test_host_memory_count_limit() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().memories(1).build();
     let (mut store, _linker) = test_setup(limits);
-    let ty = MemoryType::new(1, None);
+    let ty = MemoryType::new(1, None)?;
     Memory::new(&mut store, ty)?;
     assert!(Memory::new(&mut store, ty).is_err());
     Ok(())
@@ -233,7 +233,7 @@ fn test_host_static_memory_count_limit() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().memories(1).build();
     let (mut store, _linker) = test_setup(limits);
     // Zero-sized static memories need no buffer.
-    let ty = MemoryType::new(0, None);
+    let ty = MemoryType::new(0, None)?;
     Memory::new_static(&mut store, ty, &mut [])?;
     assert!(Memory::new_static(&mut store, ty, &mut []).is_err());
     Ok(())
@@ -243,7 +243,7 @@ fn test_host_static_memory_count_limit() -> Result<(), Error> {
 fn test_host_table_count_limit() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().tables(1).build();
     let (mut store, _linker) = test_setup(limits);
-    let ty = TableType::new(RefType::Func, 1, None);
+    let ty = TableType::new(RefType::Func, 1, None)?;
     Table::new(&mut store, ty, Ref::null(RefType::Func))?;
     assert!(Table::new(&mut store, ty, Ref::null(RefType::Func)).is_err());
     Ok(())
@@ -254,7 +254,7 @@ fn test_host_table_count_limit() -> Result<(), Error> {
 fn test_imported_memory_count_limit() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().memories(1).build();
     let (mut store, mut linker) = test_setup(limits);
-    let memory = Memory::new(&mut store, MemoryType::new(1, None))?;
+    let memory = Memory::new(&mut store, MemoryType::new(1, None)?)?;
     linker.define("env", "memory", memory)?;
     let imports = create_module(&store, br#"(module (import "env" "memory" (memory 1)))"#)?;
     let defines = create_module(
@@ -277,7 +277,7 @@ fn test_imported_memory_count_limit() -> Result<(), Error> {
 fn test_imported_table_count_limit() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().tables(1).build();
     let (mut store, mut linker) = test_setup(limits);
-    let ty = TableType::new(RefType::Func, 1, None);
+    let ty = TableType::new(RefType::Func, 1, None)?;
     let table = Table::new(&mut store, ty, Ref::null(RefType::Func))?;
     linker.define("env", "table", table)?;
     let imports = create_module(

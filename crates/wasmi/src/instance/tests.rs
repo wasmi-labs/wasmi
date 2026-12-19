@@ -93,10 +93,10 @@ fn instantiate_with_imports_and_start() {
     let data: i32 = 0;
     let mut store = Store::new(&engine, data);
     let g = Global::new(&mut store, Val::I32(0), Mutability::Var);
-    let m = Memory::new(&mut store, MemoryType::new(1, None)).unwrap();
+    let m = Memory::new(&mut store, MemoryType::new(1, None).unwrap()).unwrap();
     let t = Table::new(
         &mut store,
-        TableType::new(RefType::Func, 1, None),
+        TableType::new(RefType::Func, 1, None).unwrap(),
         Ref::from(<Nullable<Func>>::Null),
     )
     .unwrap();
@@ -155,7 +155,7 @@ fn instantiate_with_invalid_memory_import() {
     let engine = Engine::default();
     let module = Module::new(&engine, wasm).unwrap();
     let mut store = Store::new(&engine, ());
-    let m = Memory::new(&mut store, MemoryType::new(0, Some(1))).unwrap();
+    let m = Memory::new(&mut store, MemoryType::new(0, Some(1)).unwrap()).unwrap();
     let externals = [Extern::from(m)].map(Extern::from);
     let error = Instance::new(&mut store, &module, &externals).unwrap_err();
     assert!(matches!(
@@ -181,7 +181,7 @@ fn instantiate_with_invalid_table_import() {
     let mut store = Store::new(&engine, ());
     let t = Table::new(
         &mut store,
-        TableType::new(RefType::Extern, 1, None),
+        TableType::new(RefType::Extern, 1, None).unwrap(),
         Ref::from(<Nullable<ExternRef>>::Null),
     )
     .unwrap();

@@ -67,16 +67,11 @@ impl CMemoryType {
 ///
 /// Returns `None` if `limits` are invalid.
 ///
-/// Wraps [`MemoryType::builder`].
+/// Wraps [`MemoryType::new`].
 #[cfg_attr(not(feature = "prefix-symbols"), unsafe(no_mangle))]
 #[cfg_attr(feature = "prefix-symbols", wasmi_c_api_macros::prefix_symbol)]
 pub extern "C" fn wasm_memorytype_new(limits: &wasm_limits_t) -> Option<Box<wasm_memorytype_t>> {
-    // TODO: use `MemoryType::new` once it returns `Result` like in Wasmtime.
-    let mut builder = MemoryType::builder();
-    builder
-        .min(u64::from(limits.min))
-        .max(limits.max().map(u64::from));
-    let memory_type = builder.build().ok()?;
+    let memory_type = MemoryType::new(limits.min, limits.max()).ok()?;
     Some(Box::new(wasm_memorytype_t::new(memory_type)))
 }
 

@@ -18,7 +18,7 @@ const WASM: &str = r#"
 fn common_setup() -> Result<(Store<()>, Module, Memory, Memory), wasmi::Error> {
     let engine = Engine::default();
     let mut store = Store::new(&engine, ());
-    let mem_ty = MemoryType::new(1, None);
+    let mem_ty = MemoryType::new(1, None)?;
     let mem0 = Memory::new(&mut store, mem_ty)?;
     let mem1 = Memory::new(&mut store, mem_ty)?;
     let module = Module::new(&engine, WASM)?;

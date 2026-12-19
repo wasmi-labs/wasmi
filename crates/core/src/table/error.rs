@@ -29,6 +29,8 @@ pub enum TableError {
     CopyOutOfBounds,
     /// Occurs when operating with a [`Table`](crate::Table) and mismatching element types.
     ElementTypeMismatch,
+    /// Tried to create an invalid table type.
+    InvalidTableType,
     /// The operation ran out of fuel before completion.
     OutOfFuel { required_fuel: u64 },
 }
@@ -53,6 +55,7 @@ impl Display for TableError {
             Self::CopyOutOfBounds => "out of bounds table access: `table.copy`",
             Self::SetOutOfBounds => "out of bounds table access: `table.set`",
             Self::ElementTypeMismatch => "encountered mismatching table element type",
+            Self::InvalidTableType => "tried to create an invalid table type",
             Self::OutOfFuel { required_fuel } => {
                 return write!(f, "not enough fuel: required={required_fuel}");
             }

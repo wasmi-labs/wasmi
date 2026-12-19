@@ -51,7 +51,7 @@ fn call_func_that_grows_memory(mut caller: Caller<()>) -> Result<(), Error> {
 fn host_grows_memory() -> Result<(), Error> {
     let mut store = test_setup();
     let host_fn = Func::wrap(&mut store, grow_memory);
-    let mem = Memory::new(&mut store, MemoryType::new(1, Some(2)))?;
+    let mem = Memory::new(&mut store, MemoryType::new(1, Some(2))?)?;
     let wasm = r#"
         (module
             (import "env" "host_memory_grow" (func $host_memory_grow))

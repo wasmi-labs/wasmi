@@ -30,10 +30,10 @@ pub struct TableType {
 impl TableType {
     /// Creates a new [`TableType`].
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// If `min` is greater than `max`.
-    pub fn new(element: RefType, min: u32, max: Option<u32>) -> Self {
+    pub fn new(element: RefType, min: u32, max: Option<u32>) -> Result<Self, TableError> {
         Self::new_impl(element, IndexType::I32, u64::from(min), max.map(u64::from))
     }
 
@@ -45,31 +45,36 @@ impl TableType {
     ///
     /// [Wasm `memory64` proposal]: https://github.com/WebAssembly/memory64
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// If `min` is greater than `max`.
-    pub fn new64(element: RefType, min: u64, max: Option<u64>) -> Self {
+    pub fn new64(element: RefType, min: u64, max: Option<u64>) -> Result<Self, TableError> {
         Self::new_impl(element, IndexType::I64, min, max)
     }
 
     /// Convenience constructor to create a new [`TableType`].
+    ///
+    /// # Errors
+    ///
+    /// If `min` is greater than `max` or if either exceeds the bounds of `index_ty`.
     pub(crate) fn new_impl(
         element: RefType,
         index_ty: IndexType,
         min: u64,
         max: Option<u64>,
-    ) -> Self {
+    ) -> Result<Self, TableError> {
         let absolute_max = index_ty.max_size();
-        assert!(u128::from(min) <= absolute_max);
-        max.inspect(|&max| {
-            assert!(min <= max && u128::from(max) <= absolute_max);
-        });
-        Self {
+        if u128::from(min) > absolute_max
+            || max.is_some_and(|max| min > max || u128::from(max) > absolute_max)
+        {
+            return Err(TableError::InvalidTableType);
+        }
+        Ok(Self {
             element,
             min,
             max,
             index_ty,
-        }
+        })
     }
 
     /// Returns `true` if this is a 64-bit [`TableType`].

@@ -78,15 +78,8 @@ pub extern "C" fn wasm_tabletype_new(
     ty: Box<wasm_valtype_t>,
     limits: &wasm_limits_t,
 ) -> Option<Box<wasm_tabletype_t>> {
-    // TODO: remove this check once `TableType::new` returns `Result` like in Wasmtime.
-    if limits.max().is_some_and(|max| limits.min > max) {
-        return None;
-    }
-    Some(Box::new(wasm_tabletype_t::new(TableType::new(
-        ty.ty.as_ref()?,
-        limits.min,
-        limits.max(),
-    ))))
+    let table_type = TableType::new(ty.ty.as_ref()?, limits.min, limits.max()).ok()?;
+    Some(Box::new(wasm_tabletype_t::new(table_type)))
 }
 
 /// Returns a shared reference to the element type of the [`wasm_tabletype_t`].
