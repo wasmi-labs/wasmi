@@ -462,6 +462,9 @@ impl OpEncoder {
         let len = self.ops.buffer.len();
         let aligned_len = len.next_multiple_of(ALIGN);
         let padding_len = aligned_len - len;
+        if self.ops.buffer.try_reserve(padding_len).is_err() {
+            return Err(Error::from(TranslationError::OutOfSystemMemory));
+        }
         self.ops.buffer.extend(iter::repeat_n(0_u8, padding_len));
         Ok(())
     }
