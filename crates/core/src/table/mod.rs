@@ -88,7 +88,7 @@ impl Table {
             self.size(),
             self.ty().maximum(),
         )
-        .unwrap_or_else(|err| panic!("invalid dynamic `TableType`: {err}"))
+        .expect("must result in valid table type due to invariants")
     }
 
     /// Returns the current size of the [`Table`].
