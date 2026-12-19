@@ -30,3 +30,15 @@ fn memory32_absolute_max_with_1_byte_pages() {
     assert!(build(1 << 32, None).is_err());
     assert!(build(0, Some(1 << 32)).is_err());
 }
+
+#[test]
+fn memory_type_min_above_max_is_err() {
+    let build = |min: u64, max: Option<u64>| {
+        let mut b = MemoryType::builder();
+        b.min(min).max(max);
+        b.build()
+    };
+    assert!(build(2, Some(1)).is_err());
+    assert!(build(1, Some(1)).is_ok());
+    assert!(build(1, None).is_ok());
+}
