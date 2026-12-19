@@ -38,6 +38,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Follow-Ups:
     - Improved Wasm validation performance by no longer tracking control frames twice per function body. [#2178]
     - Function local declarations are now decoded once instead of twice. [#2163]
+- Updated `wasi-common` and `wiggle` from v36 to v41, the last versions without Wasmtime dependencies. [#1977]
 
 ### Fixed
 
@@ -57,6 +58,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
+[#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
 [#2178]: https://github.com/wasmi-labs/wasmi/pull/2178
