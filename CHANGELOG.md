@@ -22,7 +22,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - `MemoryType::new[64]` and `TableType::new[64]` now return `Result` instead of panicking on invalid limits. [#2180]
   - This mirrors Wasmtime and also applies to `wasmi_core::TableType::new[64]`.
   - Added `TableError::InvalidTableType`.
-- Marked Wasmi's public error enums and `TrapCode` as `#[non_exhaustive]`. [#2121]
+- Marked Wasmi's public error enums and `TrapCode` as `#[non_exhaustive]`. [#2183]
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
@@ -60,7 +60,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
 [#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
-[#2121]: https://github.com/wasmi-labs/wasmi/issues/2121
+[#2183]: https://github.com/wasmi-labs/wasmi/pull/2183
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
 [#2178]: https://github.com/wasmi-labs/wasmi/pull/2178
