@@ -225,6 +225,7 @@ macro_rules! generate_trap_code {
         ///
         /// [`Trap`]: struct.Trap.html
         #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+        #[non_exhaustive]
         #[repr(u8)]
         pub enum TrapCode {
             $(

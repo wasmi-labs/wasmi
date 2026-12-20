@@ -179,6 +179,7 @@ impl From<wasmi::Error> for FuzzError {
             | TrapCode::OutOfFuel
             | TrapCode::GrowthOperationLimited
             | TrapCode::OutOfSystemMemory => return FuzzError::Other,
+            _ => return FuzzError::Other,
         };
         FuzzError::Trap(trap_code)
     }

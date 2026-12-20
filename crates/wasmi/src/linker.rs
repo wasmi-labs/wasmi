@@ -27,6 +27,7 @@ use core::fmt::{self, Debug, Display};
 
 /// An error that may occur upon operating with [`Linker`] instances.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum LinkerError {
     /// Encountered duplicate definitions for the same name.
     DuplicateDefinition {

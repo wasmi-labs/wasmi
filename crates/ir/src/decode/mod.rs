@@ -78,6 +78,7 @@ pub trait Decoder {
 
 /// An error that may be returned when decoding items.
 #[derive(Debug, Copy, Clone)]
+#[non_exhaustive]
 pub enum DecodeError {
     /// The decoder ran out of bytes.
     OutOfBytes,

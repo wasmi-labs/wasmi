@@ -3,6 +3,7 @@ use core::{error::Error, fmt, fmt::Display};
 
 /// An error that may occur upon operating with virtual or linear memory.
 #[derive(Debug, Copy, Clone)]
+#[non_exhaustive]
 pub enum MemoryError {
     /// Tried to allocate more virtual memory than technically possible.
     OutOfSystemMemory,

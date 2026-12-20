@@ -2,6 +2,7 @@ use core::fmt;
 
 /// An error that may be occurred when operating with some Wasmi IR primitives.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// Encountered when trying to create a [`Slot`](crate::Slot) from an out of bounds integer.
     StackSlotOutOfBounds,

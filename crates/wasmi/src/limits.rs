@@ -23,6 +23,7 @@ const MAX_DATA_COUNT: usize = 1_000_000;
 const MAX_DATA_SIZE: usize = 1_000_000;
 
 #[derive(Debug, Copy, Clone)]
+#[non_exhaustive]
 pub enum LimitsError {
     /// Wasm module contains too many bytes.
     ModuleTooBig,

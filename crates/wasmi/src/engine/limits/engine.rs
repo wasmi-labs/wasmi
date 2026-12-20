@@ -5,6 +5,7 @@ use core::{
 
 /// An error that can occur upon parsing or compiling a Wasm module when [`EnforcedLimits`] are set.
 #[derive(Debug, Copy, Clone)]
+#[non_exhaustive]
 pub enum EnforcedLimitsError {
     /// When a Wasm module exceeds the global variable limit.
     TooManyGlobals { limit: u32 },

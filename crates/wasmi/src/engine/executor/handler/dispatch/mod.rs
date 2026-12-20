@@ -19,7 +19,7 @@ use super::state::Ip;
 use crate::{
     Error,
     TrapCode,
-    engine::{ResumableHostTrapError, ResumableOutOfFuelError},
+    engine::{ResumableHostTrapError, ResumableOutOfFuelError, utils::unreachable_unchecked},
 };
 use core::ops::ControlFlow;
 
@@ -118,6 +118,8 @@ macro_rules! define_break {
             fn from(trap_code: TrapCode) -> Self {
                 match trap_code {
                     $( TrapCode::$name => Self::$name, )*
+                    // SAFETY: `for_each_trap_code!` covers all trap codes.
+                    _ => unsafe { unreachable_unchecked!("unexpected trap code: {trap_code:?}") },
                 }
             }
         }
