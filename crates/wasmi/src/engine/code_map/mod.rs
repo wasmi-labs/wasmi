@@ -855,6 +855,7 @@ impl UncompiledFuncEntry {
                     return Err(Error::from(ResumableOutOfFuelError::new(required_fuel)));
                 }
                 Ok(_) | Err(FuelError::FuelMeteringDisabled) => {}
+                Err(error) => unreachable!("unexpected fuel error: {error}"),
             }
         }
         let module = self.module.clone();

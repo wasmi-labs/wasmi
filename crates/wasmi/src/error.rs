@@ -58,6 +58,7 @@ fn static_trap_kind(code: TrapCode) -> &'static ErrorKind {
                         &KIND
                     }
                 )*
+                _ => unreachable!("`for_each_trap_code!` covers all trap codes"),
             }
         };
     }
