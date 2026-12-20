@@ -4,6 +4,7 @@ use core::{fmt, fmt::Display};
 
 /// Errors that can occur upon type checking function signatures.
 #[derive(Debug, Copy, Clone)]
+#[non_exhaustive]
 pub enum FuncTypeError {
     /// Too many function parameters.
     TooManyFunctionParams,

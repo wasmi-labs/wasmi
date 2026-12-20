@@ -189,6 +189,7 @@ impl FuelCostsProvider {
 
 /// An error that may be encountered when using [`Fuel`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum FuelError {
     /// Returned by some [`Fuel`] methods when fuel metering is disabled.
     FuelMeteringDisabled,

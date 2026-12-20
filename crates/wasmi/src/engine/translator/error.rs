@@ -5,6 +5,7 @@ use core::{
 
 /// An error that may occur upon parsing, validating and translating Wasm.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum TranslationError {
     /// A Wasm module defines a `start` function that the [`Config`] disallowed.
     ///

@@ -7,6 +7,7 @@ use core::{
 
 /// An error either returned by a [`ResourceLimiter`] or back to one.
 #[derive(Debug, Copy, Clone)]
+#[non_exhaustive]
 pub enum LimiterError {
     /// Returned if a [`ResourceLimiter`] denies allocation or growth.
     ///

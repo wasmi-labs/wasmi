@@ -2,6 +2,7 @@ use core::{error::Error, fmt};
 
 /// An error occurred when operating with [`Arena`](crate::Arena).
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ArenaError {
     /// Ran out of system memory when allocating a new item.
     OutOfSystemMemory,

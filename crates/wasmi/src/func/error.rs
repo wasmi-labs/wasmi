@@ -5,6 +5,7 @@ use core::{
 
 /// Errors that can occur upon type checking function signatures.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum FuncError {
     /// The exported function could not be found.
     ExportedFuncNotFound,

@@ -16,6 +16,7 @@ use core::{
 
 /// An error that may occur upon instantiation of a Wasm module.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum InstantiationError {
     /// Returned when the number of imports does not match the required amount.
     MismatchedNumberOfImports {
