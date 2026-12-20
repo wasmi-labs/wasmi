@@ -490,6 +490,15 @@ impl<Results> TypedResumableCallHostTrap<Results> {
         }
     }
 
+    /// Consumes `self` and returns the encountered host error.
+    ///
+    /// # Note
+    ///
+    /// This is guaranteed to never be a Wasm trap.
+    pub fn into_host_error(self) -> Error {
+        self.invocation.into_host_error()
+    }
+
     /// Resumes the call to the [`TypedFunc`] with the given inputs.
     ///
     /// Returns a resumable handle to the function invocation upon
