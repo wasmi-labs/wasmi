@@ -16,6 +16,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Without it, `CompilationMode` and `Config::compilation_mode` do not exist and Wasmi always uses
     `CompilationMode::LazyTranslation`, shrinking Wasmi's binary size if `validate` is enabled.
   - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for implementing the feature!
+- Added `TypedResumableCallHostTrap::into_host_error`. [#2184]
 
 ### Changed
 
@@ -60,6 +61,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
 [#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
+[#2184]: https://github.com/wasmi-labs/wasmi/pull/2184
 [#2183]: https://github.com/wasmi-labs/wasmi/pull/2183
 [#2159]: https://github.com/wasmi-labs/wasmi/pull/2159
 [#2161]: https://github.com/wasmi-labs/wasmi/pull/2161
