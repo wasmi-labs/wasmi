@@ -84,13 +84,12 @@ impl Module {
         self.extract_memories(&mut context, &mut builder)?;
         self.extract_globals(&mut context, &mut builder, &mut evaluator);
         self.extract_exports(&mut builder);
-        self.extract_start_fn(&mut builder);
         self.extract_element_segments(&mut context, &mut builder, &mut evaluator);
         self.extract_data_segments(&mut context, &mut builder);
         self.initialize_instance(&mut context, handle, &mut builder)?;
         self.initialize_table_elements(&mut context, &builder, &mut evaluator)?;
         self.initialize_memory_data(&mut context, &builder, &mut evaluator)?;
-        Self::start(&mut context, builder, handle)?;
+        self.start(&mut context, handle)?;
         Ok(handle)
     }
 
@@ -115,12 +114,8 @@ impl Module {
     }
 
     /// Executes the [`Instance`]'s `start` function if any.
-    fn start(
-        mut store: impl AsContextMut,
-        builder: InstanceEntityBuilder,
-        instance: Instance,
-    ) -> Result<(), Error> {
-        let opt_start_index = builder.get_start().map(FuncIdx::into_u32);
+    fn start(&self, mut store: impl AsContextMut, instance: Instance) -> Result<(), Error> {
+        let opt_start_index = self.module_header().start.map(FuncIdx::into_u32);
         if let Some(start_index) = opt_start_index {
             let entity = store.as_context().store.inner.resolve_instance(&instance);
             let addr = entity.layout().func_addr(start_index).expect(
@@ -414,13 +409,6 @@ impl Module {
                 }
             };
             builder.push_export(field, external);
-        }
-    }
-
-    /// Extracts the optional start function for the build instance.
-    fn extract_start_fn(&self, builder: &mut InstanceEntityBuilder) {
-        if let Some(start_fn) = self.module_header().start {
-            builder.set_start(start_fn)
         }
     }
 
