@@ -28,8 +28,6 @@ pub struct InstanceEntityBuilder {
     entity: UninitInstanceEntity,
     /// The [`InstanceLayout`] of the [`InstanceEntity`] under construction.
     layout: InstanceLayout,
-    /// The exports of the [`InstanceEntity`] under construction.
-    exports: Map<Box<str>, Extern>,
     /// The number of pushed [`Memory`] handles.
     len_memories: u32,
     /// The number of pushed [`Global`] handles.
@@ -50,7 +48,6 @@ impl InstanceEntityBuilder {
         Self {
             entity: UninitInstanceEntity::new(layout.len_handles()),
             layout,
-            exports: Map::default(),
             len_memories: 0,
             len_globals: 0,
             len_tables: 0,
@@ -60,27 +57,12 @@ impl InstanceEntityBuilder {
         }
     }
 
-    /// Pushes a new [`Extern`] under the given `name` to the [`InstanceEntity`] under construction.
-    ///
-    /// # Panics
-    ///
-    /// If the name has already been used by an already pushed [`Extern`].
-    pub fn push_export(&mut self, name: &str, new_value: Extern) {
-        if let Some(old_value) = self.exports.get(name) {
-            panic!(
-                "tried to register {new_value:?} for name {name} \
-                but name is already used by {old_value:?}",
-            )
-        }
-        self.exports.insert(name.into(), new_value);
-    }
-
-    /// Finishes constructing the [`InstanceEntity`].
+    /// Finishes constructing the [`InstanceEntity`] with its `exports`.
     ///
     /// # Panics
     ///
     /// If not all handles of the [`InstanceLayout`] have been pushed.
-    pub fn finish(self) -> Box<InstanceEntity> {
+    pub fn finish(self, exports: Map<Box<str>, Extern>) -> Box<InstanceEntity> {
         let layout = self.layout;
         assert!(
             self.len_memories == layout.len_memories()
@@ -94,7 +76,7 @@ impl InstanceEntityBuilder {
         // Safety: every group of the `layout` is full, so all handles have been written.
         unsafe {
             self.entity
-                .assume_init(InstanceState::Initialized, self.exports, layout)
+                .assume_init(InstanceState::Initialized, exports, layout)
         }
     }
 }

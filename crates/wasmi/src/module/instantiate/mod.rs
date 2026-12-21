@@ -23,6 +23,7 @@ use crate::{
     Memory,
     Ref,
     Table,
+    collections::Map,
     core::{CoreElementSegment, CoreGlobal, IndexType, RawRef, RawVal},
     engine::Inst,
     error::ErrorKind,
@@ -81,10 +82,10 @@ impl Module {
         self.extract_tables(&mut context, &mut builder)?;
         self.extract_memories(&mut context, &mut builder)?;
         self.extract_globals(&mut context, &mut builder, &mut evaluator);
-        self.extract_exports(&mut builder);
+        let exports = self.extract_exports(&builder);
         self.extract_element_segments(&mut context, &mut builder, &mut evaluator);
         self.extract_data_segments(&mut context, &mut builder);
-        self.initialize_instance(&mut context, handle, builder);
+        self.initialize_instance(&mut context, handle, builder, exports);
         self.initialize_table_elements(&mut context, handle, &mut evaluator)?;
         self.initialize_memory_data(&mut context, handle, &mut evaluator)?;
         self.start(&mut context, handle)?;
@@ -102,10 +103,11 @@ impl Module {
         mut context: impl AsContextMut,
         handle: Instance,
         builder: InstanceEntityBuilder,
+        exports: Map<Box<str>, Extern>,
     ) {
         context.as_context_mut().store.inner.initialize_instance(
             handle,
-            builder.finish(),
+            builder.finish(exports),
             self.get_imports().len_funcs(),
         );
     }
@@ -438,8 +440,9 @@ impl Module {
         }
     }
 
-    /// Extracts the Wasm exports from the module and registers them into the [`Instance`].
-    fn extract_exports(&self, builder: &mut InstanceEntityBuilder) {
+    /// Extracts the Wasm exports of the [`Module`] for the [`Instance`].
+    fn extract_exports(&self, builder: &InstanceEntityBuilder) -> Map<Box<str>, Extern> {
+        let mut exports = Map::default();
         for (field, idx) in &self.module_header().exports {
             let external = match idx {
                 export::ExternIdx::Func(func_index) => {
@@ -463,8 +466,9 @@ impl Module {
                     Extern::Global(global)
                 }
             };
-            builder.push_export(field, external);
+            exports.insert(field.clone(), external);
         }
+        exports
     }
 
     /// Extracts the Wasm element segments of the [`Module`] for the [`Instance`].
