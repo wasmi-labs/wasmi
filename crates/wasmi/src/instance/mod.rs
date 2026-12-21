@@ -1,5 +1,5 @@
 use self::cache::{AnyHandleAndEntity, Table0Ptr};
-pub(crate) use self::{builder::UninitInstanceEntity, cache::HandleAndEntity};
+pub(crate) use self::{builder::InstanceEntityBuilder, cache::HandleAndEntity};
 pub use self::{
     entity::InstanceEntity,
     exports::{Export, ExportsIter, Extern, ExternType},

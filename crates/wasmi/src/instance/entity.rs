@@ -161,9 +161,9 @@ impl<T> InstanceEntity<T> {
 }
 
 /// The header is initialized immediately and owns the exports even on early return.
-pub(super) type UninitInstanceEntityInner = InstanceEntity<MaybeUninit<AnyHandleAndEntity>>;
+pub(super) type UninitInstanceEntity = InstanceEntity<MaybeUninit<AnyHandleAndEntity>>;
 
-impl UninitInstanceEntityInner {
+impl UninitInstanceEntity {
     /// Allocates the final instance with space for `len_handles` entries.
     pub(super) fn alloc(layout: InstanceLayout, len_handles: u32) -> Box<Self> {
         let len = len_handles as usize;
@@ -250,7 +250,7 @@ impl UninitInstanceEntityInner {
 impl InstanceEntity {
     /// Creates a header-only placeholder for a reserved instance handle.
     pub fn new_uninit() -> Box<Self> {
-        let entity = UninitInstanceEntityInner::alloc(InstanceLayout::uninit(), 0);
+        let entity = UninitInstanceEntity::alloc(InstanceLayout::uninit(), 0);
         // Safety: there are no slots. Keep the logical state uninitialized.
         unsafe { entity.assume_init_handles() }
     }

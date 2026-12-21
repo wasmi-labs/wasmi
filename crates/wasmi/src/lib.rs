@@ -242,7 +242,7 @@ pub use self::{
 use self::{
     func::FuncEntity,
     handle::{Handle, RawHandle},
-    instance::{InstanceEntity, UninitInstanceEntity},
+    instance::{InstanceEntity, InstanceEntityBuilder},
     memory::{DataSegment, DataSegmentEntity},
     table::ElementSegment,
 };

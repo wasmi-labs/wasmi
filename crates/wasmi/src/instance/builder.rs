@@ -1,6 +1,6 @@
 #[cfg(doc)]
 use super::InstanceLayout;
-use super::{AnyHandleAndEntity, InstanceEntity, entity::UninitInstanceEntityInner};
+use super::{AnyHandleAndEntity, InstanceEntity, entity::UninitInstanceEntity};
 use crate::{ElementSegment, Extern, Func, Global, Memory, Module, Table, memory::DataSegment};
 use alloc::boxed::Box;
 
@@ -12,8 +12,8 @@ use alloc::boxed::Box;
 /// to the [`InstanceLayout`]. Each handle group is initialized
 /// sequentially and independently of the other groups.
 #[derive(Debug)]
-pub struct UninitInstanceEntity {
-    entity: Box<UninitInstanceEntityInner>,
+pub struct InstanceEntityBuilder {
+    entity: Box<UninitInstanceEntity>,
     initialized: InitializedHandles,
 }
 
@@ -73,12 +73,12 @@ macro_rules! impl_handles {
     };
 }
 
-impl UninitInstanceEntity {
+impl InstanceEntityBuilder {
     /// Allocates the instance header and all its handle slots.
     pub fn new(module: &Module) -> Self {
         let layout = *module.instance_layout();
         Self {
-            entity: UninitInstanceEntityInner::alloc(layout, layout.len_handles()),
+            entity: UninitInstanceEntity::alloc(layout, layout.len_handles()),
             initialized: InitializedHandles::default(),
         }
     }
