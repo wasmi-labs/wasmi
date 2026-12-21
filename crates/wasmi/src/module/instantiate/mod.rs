@@ -87,8 +87,8 @@ impl Module {
         self.extract_element_segments(&mut context, &mut builder, &mut evaluator);
         self.extract_data_segments(&mut context, &mut builder);
         self.initialize_instance(&mut context, handle, &mut builder)?;
-        self.initialize_table_elements(&mut context, &builder, &mut evaluator)?;
-        self.initialize_memory_data(&mut context, &builder, &mut evaluator)?;
+        self.initialize_table_elements(&mut context, handle, &mut evaluator)?;
+        self.initialize_memory_data(&mut context, handle, &mut evaluator)?;
         self.start(&mut context, handle)?;
         Ok(handle)
     }
@@ -333,6 +333,7 @@ impl Module {
     }
 }
 
+/// The [`EvalContext`] of an [`Instance`] under construction.
 struct InstanceBuilderContext<'a, 'b> {
     store: &'a StoreInner,
     builder: &'b InstanceEntityBuilder,
@@ -351,6 +352,59 @@ impl EvalContext for InstanceBuilderContext<'_, '_> {
 
     fn get_func(&self, index: u32) -> Option<RawRef> {
         self.builder.get_func(index).unwrap_raw(self.store)
+    }
+}
+
+/// The [`EvalContext`] of an initialized [`Instance`].
+struct InstanceContext<'a> {
+    store: &'a StoreInner,
+    instance: &'a InstanceEntity,
+}
+
+impl<'a> InstanceContext<'a> {
+    /// Creates a new [`InstanceContext`] for `instance`.
+    pub fn new(store: &'a StoreInner, instance: Instance) -> Self {
+        let instance = store.resolve_instance(&instance);
+        Self { store, instance }
+    }
+
+    /// Returns the [`Table`] at `index`.
+    ///
+    /// # Panics
+    ///
+    /// If there is no [`Table`] at `index`.
+    pub fn get_table(&self, index: u32) -> Table {
+        self.instance
+            .layout()
+            .table_addr(index)
+            .and_then(|addr| self.instance.get_table(addr))
+            .unwrap_or_else(|| panic!("missing `Table` at index: {index}"))
+    }
+
+    /// Returns the [`Memory`] at `index`.
+    ///
+    /// # Panics
+    ///
+    /// If there is no [`Memory`] at `index`.
+    pub fn get_memory(&self, index: u32) -> Memory {
+        self.instance
+            .layout()
+            .memory_addr(index)
+            .and_then(|addr| self.instance.get_memory(addr))
+            .unwrap_or_else(|| panic!("missing `Memory` at index: {index}"))
+    }
+}
+
+impl EvalContext for InstanceContext<'_> {
+    fn get_global(&self, index: u32) -> Option<RawVal> {
+        let addr = self.instance.layout().global_addr(index)?;
+        let global = self.instance.get_global(addr)?;
+        Some(self.store.resolve_global(&global).get().raw())
+    }
+
+    fn get_func(&self, index: u32) -> Option<RawRef> {
+        let addr = self.instance.layout().func_addr(index)?;
+        self.instance.get_func(addr)?.unwrap_raw(self.store)
     }
 }
 
@@ -465,13 +519,13 @@ impl Module {
     fn initialize_table_elements(
         &self,
         mut context: impl AsContextMut,
-        builder: &InstanceEntityBuilder,
+        instance: Instance,
         evaluator: &mut ConstExprEvaluator,
     ) -> Result<(), Error> {
         for segment in &self.module_header().element_segments[..] {
             if let ElementSegmentKind::Active(active) = segment.kind() {
-                let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
-                let table = builder.get_table(active.table_index().into_u32());
+                let ctx = InstanceContext::new(&context.as_context().store.inner, instance);
+                let table = ctx.get_table(active.table_index().into_u32());
                 let dst_index = Self::eval_index_expr(
                     &ctx,
                     evaluator,
@@ -526,7 +580,7 @@ impl Module {
     fn initialize_memory_data(
         &self,
         mut context: impl AsContextMut,
-        builder: &InstanceEntityBuilder,
+        instance: Instance,
         evaluator: &mut ConstExprEvaluator,
     ) -> Result<(), Error> {
         for segment in &self.inner.data_segments {
@@ -536,9 +590,8 @@ impl Module {
                     offset,
                     bytes,
                 } => {
-                    let ctx =
-                        InstanceBuilderContext::new(&context.as_context().store.inner, builder);
-                    let memory = builder.get_memory(memory_index.into_u32());
+                    let ctx = InstanceContext::new(&context.as_context().store.inner, instance);
+                    let memory = ctx.get_memory(memory_index.into_u32());
                     let offset = Self::eval_index_expr(
                         &ctx,
                         evaluator,
