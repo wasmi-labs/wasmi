@@ -66,12 +66,6 @@ struct InstanceEntityHeader {
     /// [`ThinPtr::as_ref`].
     ///
     /// [`ThinPtr<InstanceEntity>`]: ThinPtr
-    ///
-    /// # Note
-    ///
-    /// This is not derivable from the [`InstanceLayout`]: modules without a `data_count`
-    /// section do not expose addresses for their data segments, so the buffer may hold more
-    /// handles than the layout accounts for.
     len_handles: u32,
     state: InstanceState,
     exports: Map<Box<str>, Extern>,
