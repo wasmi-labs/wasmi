@@ -87,6 +87,13 @@ impl InstanceLayout {
         }
     }
 
+    /// Returns the total number of handles in the associated instance.
+    #[inline]
+    pub fn len_handles(&self) -> u32 {
+        // Note: data segments are placed last.
+        self.end_datas
+    }
+
     /// Returns the number of linear memories in the associated instance.
     #[inline]
     pub fn len_memories(&self) -> u32 {

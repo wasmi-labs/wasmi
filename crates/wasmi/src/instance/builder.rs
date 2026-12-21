@@ -1,145 +1,63 @@
-use super::InstanceEntity;
+use super::{
+    InstanceEntity,
+    entity::{InstanceState, UninitInstanceEntity},
+};
 use crate::{
     ElementSegment,
     Extern,
-    ExternType,
     Func,
     Global,
     Memory,
-    Module,
     Table,
     collections::Map,
     instance::{AnyHandleAndEntity, InstanceLayout, handle::AnyHandle},
     memory::DataSegment,
 };
-use alloc::{boxed::Box, vec::Vec};
-use core::iter::FusedIterator;
+use alloc::boxed::Box;
 
 /// A module instance entity builder.
+///
+/// # Note
+///
+/// Every pushed handle is written directly to its [`InstanceLayout`] address within the
+/// [`InstanceEntity`] under construction, so handles of different kinds can be pushed in any
+/// order.
 #[derive(Debug)]
 pub struct InstanceEntityBuilder {
-    tables: Vec<Table>,
-    funcs: Vec<Func>,
-    memories: Vec<Memory>,
-    globals: Vec<Global>,
-    exports: Map<Box<str>, Extern>,
-    data_segments: Vec<DataSegment>,
-    elem_segments: Vec<ElementSegment>,
+    /// The [`InstanceEntity`] under construction.
+    entity: UninitInstanceEntity,
+    /// The [`InstanceLayout`] of the [`InstanceEntity`] under construction.
     layout: InstanceLayout,
+    /// The exports of the [`InstanceEntity`] under construction.
+    exports: Map<Box<str>, Extern>,
+    /// The number of pushed [`Memory`] handles.
+    len_memories: u32,
+    /// The number of pushed [`Global`] handles.
+    len_globals: u32,
+    /// The number of pushed [`Table`] handles.
+    len_tables: u32,
+    /// The number of pushed [`Func`] handles.
+    len_funcs: u32,
+    /// The number of pushed [`ElementSegment`] handles.
+    len_elems: u32,
+    /// The number of pushed [`DataSegment`] handles.
+    len_datas: u32,
 }
 
 impl InstanceEntityBuilder {
-    /// Creates a new [`InstanceEntityBuilder`] optimized for the [`Module`].
-    pub fn new(module: &Module) -> Self {
-        fn vec_with_capacity_exact<T>(capacity: usize) -> Vec<T> {
-            let mut v = Vec::new();
-            v.reserve_exact(capacity);
-            v
-        }
-        let mut len_funcs = module.len_funcs();
-        let mut len_globals = module.len_globals();
-        let mut len_tables = module.len_tables();
-        let mut len_memories = module.len_memories();
-        for import in module.imports() {
-            match import.ty() {
-                ExternType::Func(_) => {
-                    len_funcs += 1;
-                }
-                ExternType::Table(_) => {
-                    len_tables += 1;
-                }
-                ExternType::Memory(_) => {
-                    len_memories += 1;
-                }
-                ExternType::Global(_) => {
-                    len_globals += 1;
-                }
-            }
-        }
-        let layout = *module.instance_layout();
+    /// Creates a new [`InstanceEntityBuilder`] for an [`InstanceEntity`] with `layout`.
+    pub fn new(layout: InstanceLayout) -> Self {
         Self {
-            tables: vec_with_capacity_exact(len_tables),
-            funcs: vec_with_capacity_exact(len_funcs),
-            memories: vec_with_capacity_exact(len_memories),
-            globals: vec_with_capacity_exact(len_globals),
-            exports: Map::default(),
-            data_segments: Vec::new(),
-            elem_segments: Vec::new(),
+            entity: UninitInstanceEntity::new(layout.len_handles()),
             layout,
+            exports: Map::default(),
+            len_memories: 0,
+            len_globals: 0,
+            len_tables: 0,
+            len_funcs: 0,
+            len_elems: 0,
+            len_datas: 0,
         }
-    }
-
-    /// Returns the [`Memory`] at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no [`Memory`] at the given `index.
-    pub fn get_memory(&self, index: u32) -> Memory {
-        self.memories
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Memory` at index: {index}"))
-    }
-
-    /// Returns the [`Table`] at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no [`Table`] at the given `index.
-    pub fn get_table(&self, index: u32) -> Table {
-        self.tables
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Table` at index: {index}"))
-    }
-
-    /// Returns the [`Global`] at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no [`Global`] at the given `index.
-    pub fn get_global(&self, index: u32) -> Global {
-        self.globals
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Global` at index: {index}"))
-    }
-
-    /// Returns the function at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no function at the given `index.
-    pub fn get_func(&self, index: u32) -> Func {
-        self.funcs
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Func` at index: {index}"))
-    }
-
-    /// Returns the pushed [`ElementSegment`]s.
-    pub fn element_segments(&self) -> &[ElementSegment] {
-        &self.elem_segments
-    }
-
-    /// Pushes a new [`Memory`] to the [`InstanceEntity`] under construction.
-    pub fn push_memory(&mut self, memory: Memory) {
-        self.memories.push(memory);
-    }
-
-    /// Pushes a new [`Table`] to the [`InstanceEntity`] under construction.
-    pub fn push_table(&mut self, table: Table) {
-        self.tables.push(table);
-    }
-
-    /// Pushes a new [`Global`] to the [`InstanceEntity`] under construction.
-    pub fn push_global(&mut self, global: Global) {
-        self.globals.push(global);
-    }
-
-    /// Pushes a new [`Func`] to the [`InstanceEntity`] under construction.
-    pub fn push_func(&mut self, func: Func) {
-        self.funcs.push(func);
     }
 
     /// Pushes a new [`Extern`] under the given `name` to the [`InstanceEntity`] under construction.
@@ -157,53 +75,87 @@ impl InstanceEntityBuilder {
         self.exports.insert(name.into(), new_value);
     }
 
-    /// Pushes the [`DataSegment`] to the [`InstanceEntity`] under construction.
-    pub fn push_data_segment(&mut self, segment: DataSegment) {
-        self.data_segments.push(segment);
-    }
-
-    /// Pushes the [`ElementSegment`] to the [`InstanceEntity`] under construction.
-    pub fn push_element_segment(&mut self, segment: ElementSegment) {
-        self.elem_segments.push(segment);
-    }
-
     /// Finishes constructing the [`InstanceEntity`].
+    ///
+    /// # Panics
+    ///
+    /// If not all handles of the [`InstanceLayout`] have been pushed.
     pub fn finish(self) -> Box<InstanceEntity> {
-        let handles = self.finish_handles();
-        InstanceEntity::new_init(self.exports, self.layout, handles)
-    }
-
-    /// Finishes construction of the [`AnyHandle`] buffer.
-    fn finish_handles(&self) -> Vec<AnyHandleAndEntity> {
-        fn handle_and_cache_iter<T>(
-            slice: &[T],
-        ) -> impl ExactSizeIterator<Item = AnyHandleAndEntity> + FusedIterator
-        where
-            T: Clone,
-            AnyHandle: From<T>,
-        {
-            slice
-                .iter()
-                .cloned()
-                .map(AnyHandle::from)
-                .map(AnyHandleAndEntity::new)
+        let layout = self.layout;
+        assert!(
+            self.len_memories == layout.len_memories()
+                && self.len_globals == layout.len_globals()
+                && self.len_tables == layout.len_tables()
+                && self.len_funcs == layout.len_funcs()
+                && self.len_elems == layout.len_elems()
+                && self.len_datas == layout.len_datas(),
+            "missing handles for the instance under construction",
+        );
+        // Safety: every group of the `layout` is full, so all handles have been written.
+        unsafe {
+            self.entity
+                .assume_init(InstanceState::Initialized, self.exports, layout)
         }
+    }
+}
 
-        // Note: this is not `InstanceLayout` based since modules without a `data_count`
-        //       section do not expose addresses for their data segments.
-        let len_handles = self.memories.len()
-            + self.globals.len()
-            + self.tables.len()
-            + self.funcs.len()
-            + self.elem_segments.len()
-            + self.data_segments.len();
-        let mut handles = Vec::with_capacity(len_handles);
-        handles.extend(handle_and_cache_iter(&self.memories));
-        handles.extend(handle_and_cache_iter(&self.globals));
-        handles.extend(handle_and_cache_iter(&self.tables));
-        handles.extend(handle_and_cache_iter(&self.funcs));
-        handles.extend(handle_and_cache_iter(&self.elem_segments));
-        handles.extend(handle_and_cache_iter(&self.data_segments));
-        handles
+macro_rules! impl_push_handle {
+    (
+        $( pub fn $push:ident(&mut self, handle: $handle:ident) = ($len:ident, $addr:ident) );* $(;)?
+    ) => {
+        $(
+            #[doc = concat!("Pushes a [`", stringify!($handle), "`] to the [`InstanceEntity`] under construction.")]
+            ///
+            /// # Panics
+            ///
+            #[doc = concat!("If all [`", stringify!($handle), "`] handles have already been pushed.")]
+            pub fn $push(&mut self, handle: $handle) {
+                let Some(addr) = self.layout.$addr(self.$len) else {
+                    panic!(concat!("too many `", stringify!($handle), "` handles"))
+                };
+                let entry = AnyHandleAndEntity::new(AnyHandle::from(handle));
+                self.entity.write(u32::from(addr), entry);
+                self.$len += 1;
+            }
+        )*
+    };
+}
+impl InstanceEntityBuilder {
+    impl_push_handle! {
+        pub fn push_memory(&mut self, handle: Memory) = (len_memories, memory_addr);
+        pub fn push_global(&mut self, handle: Global) = (len_globals, global_addr);
+        pub fn push_table(&mut self, handle: Table) = (len_tables, table_addr);
+        pub fn push_func(&mut self, handle: Func) = (len_funcs, func_addr);
+        pub fn push_element_segment(&mut self, handle: ElementSegment) = (len_elems, elem_addr);
+        pub fn push_data_segment(&mut self, handle: DataSegment) = (len_datas, data_addr);
+    }
+}
+
+macro_rules! impl_get_handle {
+    (
+        $( pub fn $get:ident(&self, index: u32) -> $handle:ident = ($len:ident, $addr:ident) );* $(;)?
+    ) => {
+        $(
+            #[doc = concat!("Returns the [`", stringify!($handle), "`] at `index`.")]
+            ///
+            /// # Panics
+            ///
+            #[doc = concat!("If no [`", stringify!($handle), "`] has been pushed for `index`.")]
+            pub fn $get(&self, index: u32) -> $handle {
+                let Some(addr) = self.layout.$addr(index).filter(|_| index < self.$len) else {
+                    panic!("missing `{}` at index: {index}", stringify!($handle))
+                };
+                // Safety: `addr` is in the group of `$handle` and its entry has been written.
+                unsafe { self.entity.get(u32::from(addr)).as_typed_ref::<$handle>() }.handle()
+            }
+        )*
+    };
+}
+impl InstanceEntityBuilder {
+    impl_get_handle! {
+        pub fn get_memory(&self, index: u32) -> Memory = (len_memories, memory_addr);
+        pub fn get_global(&self, index: u32) -> Global = (len_globals, global_addr);
+        pub fn get_table(&self, index: u32) -> Table = (len_tables, table_addr);
+        pub fn get_func(&self, index: u32) -> Func = (len_funcs, func_addr);
     }
 }

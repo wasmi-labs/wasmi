@@ -7,7 +7,6 @@ use super::{
     FuncAddr,
     GlobalAddr,
     HandleAndEntity,
-    InstanceEntityBuilder,
     InstanceLayout,
     MemoryAddr,
     Table0Ptr,
@@ -19,7 +18,6 @@ use crate::{
     Func,
     Global,
     Memory,
-    Module,
     Table,
     collections::Map,
     core::CoreTable,
@@ -160,40 +158,6 @@ impl InstanceEntity {
                 InstanceLayout::uninit(),
             )
         }
-    }
-
-    /// Creates an initialized [`InstanceEntity`].
-    ///
-    /// # Panics
-    ///
-    /// If `handles` yields a different number of items than it reports.
-    pub(super) fn new_init<I>(
-        exports: Map<Box<str>, Extern>,
-        layout: InstanceLayout,
-        handles: I,
-    ) -> Box<Self>
-    where
-        I: IntoIterator<Item = AnyHandleAndEntity, IntoIter: ExactSizeIterator>,
-    {
-        let handles = handles.into_iter();
-        let len = handles.len();
-        let Ok(len) = u32::try_from(len) else {
-            too_many_handles(len)
-        };
-        let mut entity = UninitInstanceEntity::new(len);
-        let mut len_written = 0;
-        for handle in handles {
-            entity.write(len_written, handle);
-            len_written += 1;
-        }
-        assert_eq!(len_written, len, "too few instance handles");
-        // Safety: all `len` handles have been written.
-        unsafe { entity.assume_init(InstanceState::Initialized, exports, layout) }
-    }
-
-    /// Creates a new [`InstanceEntityBuilder`].
-    pub fn build(module: &Module) -> InstanceEntityBuilder {
-        InstanceEntityBuilder::new(module)
     }
 
     /// Returns `true` if the [`InstanceEntity`] has been fully initialized.
@@ -368,6 +332,17 @@ impl UninitInstanceEntity {
         );
         // Safety: `index` is in bounds and overwriting an entry has nothing to drop.
         unsafe { self.handles().add(index as usize).write(entry) }
+    }
+
+    /// Returns a shared reference to the entry of the `handles` buffer at `index`.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that the entry at `index` has been written.
+    pub unsafe fn get(&self, index: u32) -> &AnyHandleAndEntity {
+        debug_assert!(index < self.len);
+        // Safety: guaranteed by the caller.
+        unsafe { self.handles().add(index as usize).as_ref() }
     }
 
     /// Initializes the header and returns the resulting [`InstanceEntity`].

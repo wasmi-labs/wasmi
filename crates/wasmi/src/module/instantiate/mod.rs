@@ -73,7 +73,7 @@ impl Module {
             return Err(Error::from(InstantiationError::TooManyInstances));
         }
         let handle = context.as_context_mut().store.inner.alloc_instance();
-        let mut builder = InstanceEntity::build(self);
+        let mut builder = InstanceEntityBuilder::new(*self.instance_layout());
         let mut evaluator = ConstExprEvaluator::default();
 
         self.extract_imports(&context, &mut builder, externals)?;
