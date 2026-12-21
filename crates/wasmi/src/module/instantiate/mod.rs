@@ -16,6 +16,7 @@ use crate::{
     Error,
     Extern,
     ExternType,
+    Func,
     Instance,
     InstanceEntity,
     InstanceEntityBuilder,
@@ -28,10 +29,7 @@ use crate::{
     errors::MemoryError,
     func::WasmFuncEntity,
     memory::DataSegment,
-    module::{
-        FuncIdx,
-        init_expr::{ConstExprEvaluator, EvalContext},
-    },
+    module::init_expr::{ConstExprEvaluator, EvalContext},
     store::StoreInner,
 };
 use alloc::boxed::Box;
@@ -114,15 +112,9 @@ impl Module {
 
     /// Executes the [`Instance`]'s `start` function if any.
     fn start(&self, mut store: impl AsContextMut, instance: Instance) -> Result<(), Error> {
-        let opt_start_index = self.module_header().start.map(FuncIdx::into_u32);
-        if let Some(start_index) = opt_start_index {
-            let entity = store.as_context().store.inner.resolve_instance(&instance);
-            let addr = entity.layout().func_addr(start_index).expect(
-                "failed to convert index to instance address for start function: {start_index}",
-            );
-            let start_func = entity
-                .get_func(addr)
-                .expect("missing function at instance address: {addr:?}");
+        if let Some(start_index) = self.module_header().start {
+            let ctx = InstanceContext::new(&store.as_context().store.inner, instance);
+            let start_func = ctx.get_func(start_index.into_u32());
             start_func.call(store.as_context_mut(), &[], &mut [])?
         }
         Ok(())
@@ -138,7 +130,7 @@ impl Module {
     /// - If the zipped import and given external have mismatching types, e.g. on index `i`
     ///   the module requires a function import but on index `i` the externals provide a global
     ///   variable external value.
-    /// - If the externally provided [`Table`], [`Memory`], [`Func`](crate::Func) or
+    /// - If the externally provided [`Table`], [`Memory`], [`Func`] or
     ///   [`Global`](crate::Global) has a type mismatch with the expected module import type.
     fn extract_imports<I>(
         &self,
