@@ -321,8 +321,8 @@ impl Module {
         evaluator: &mut ConstExprEvaluator,
     ) {
         for (global_type, global_init) in self.internal_globals() {
-            let init_value =
-                Self::eval_init_expr(context.as_context_mut(), builder, evaluator, global_init);
+            let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
+            let init_value = Self::eval_init_expr(&ctx, evaluator, global_init);
             let global = context
                 .as_context_mut()
                 .store
@@ -355,28 +355,25 @@ impl EvalContext for InstanceBuilderContext<'_, '_> {
 }
 
 impl Module {
-    /// Evaluates the given initializer expression using the partially constructed [`Instance`].
+    /// Evaluates the given initializer expression within `ctx`.
     fn eval_init_expr(
-        context: impl AsContext,
-        builder: &InstanceEntityBuilder,
+        ctx: &dyn EvalContext,
         evaluator: &mut ConstExprEvaluator,
         init_expr: &ConstExpr,
     ) -> RawVal {
-        let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
         evaluator
-            .eval(init_expr, &ctx)
+            .eval(init_expr, ctx)
             .unwrap_or_else(|| panic!("failed to evaluate init expr: {init_expr:?}"))
     }
 
     /// Evaluates the given offset expression of a memory or table with index type `index_ty`.
     fn eval_index_expr(
-        context: impl AsContext,
-        builder: &InstanceEntityBuilder,
+        ctx: &dyn EvalContext,
         evaluator: &mut ConstExprEvaluator,
         expr: &ConstExpr,
         index_ty: IndexType,
     ) -> u64 {
-        let value = Self::eval_init_expr(context, builder, evaluator, expr);
+        let value = Self::eval_init_expr(ctx, evaluator, expr);
         match index_ty {
             IndexType::I32 => u64::from(u32::from(value)),
             IndexType::I64 => u64::from(value),
@@ -421,12 +418,11 @@ impl Module {
     ) {
         for segment in &self.module_header().element_segments[..] {
             let items: Box<[RawRef]> = match segment.kind() {
-                ElementSegmentKind::Passive => Self::eval_element_items(
-                    context.as_context(),
-                    builder,
-                    evaluator,
-                    segment.items(),
-                ),
+                ElementSegmentKind::Passive => {
+                    let ctx =
+                        InstanceBuilderContext::new(&context.as_context().store.inner, builder);
+                    Self::eval_element_items(&ctx, evaluator, segment.items())
+                }
                 // Note: active segments are evaluated, applied and dropped by
                 //       `initialize_table_elements` after checking that they fit.
                 ElementSegmentKind::Active(_) | ElementSegmentKind::Declared => Box::from([]),
@@ -438,12 +434,10 @@ impl Module {
 
     /// Evaluates the element segment `items` to their [`RawRef`] values.
     fn eval_element_items(
-        context: impl AsContext,
-        builder: &InstanceEntityBuilder,
+        ctx: &dyn EvalContext,
         evaluator: &mut ConstExprEvaluator,
         items: &ElementSegmentItems,
     ) -> Box<[RawRef]> {
-        let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
         match items {
             ElementSegmentItems::Funcs(items) => items
                 .iter()
@@ -457,7 +451,7 @@ impl Module {
                 .iter()
                 .map(|expr| {
                     evaluator
-                        .eval(expr, &ctx)
+                        .eval(expr, ctx)
                         .map(RawRef::from)
                         .unwrap_or_else(|| {
                             panic!("failed initialization of constant expression: {expr:?}")
@@ -476,10 +470,10 @@ impl Module {
     ) -> Result<(), Error> {
         for segment in &self.module_header().element_segments[..] {
             if let ElementSegmentKind::Active(active) = segment.kind() {
+                let ctx = InstanceBuilderContext::new(&context.as_context().store.inner, builder);
                 let table = builder.get_table(active.table_index().into_u32());
                 let dst_index = Self::eval_index_expr(
-                    context.as_context(),
-                    builder,
+                    &ctx,
                     evaluator,
                     active.offset(),
                     table.ty(&context).index_ty(),
@@ -498,12 +492,7 @@ impl Module {
                         table_index: dst_index,
                         len: len_items,
                     })?;
-                let items = Self::eval_element_items(
-                    context.as_context(),
-                    builder,
-                    evaluator,
-                    segment.items(),
-                );
+                let items = Self::eval_element_items(&ctx, evaluator, segment.items());
                 let elem = CoreElementSegment::new(segment.ty(), items);
                 let table = context
                     .as_context_mut()
@@ -547,10 +536,11 @@ impl Module {
                     offset,
                     bytes,
                 } => {
+                    let ctx =
+                        InstanceBuilderContext::new(&context.as_context().store.inner, builder);
                     let memory = builder.get_memory(memory_index.into_u32());
                     let offset = Self::eval_index_expr(
-                        context.as_context(),
-                        builder,
+                        &ctx,
                         evaluator,
                         offset,
                         memory.ty(&context).index_ty(),
