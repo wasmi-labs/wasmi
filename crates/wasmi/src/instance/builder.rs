@@ -1,7 +1,6 @@
 use super::InstanceEntity;
 use crate::{
     ElementSegment,
-    Error,
     Extern,
     ExternType,
     Func,
@@ -12,10 +11,9 @@ use crate::{
     collections::Map,
     instance::{AnyHandleAndEntity, InstanceLayout, handle::AnyHandle},
     memory::DataSegment,
-    module::FuncIdx,
 };
 use alloc::{boxed::Box, vec::Vec};
-use core::{iter::FusedIterator, mem};
+use core::iter::FusedIterator;
 
 /// A module instance entity builder.
 #[derive(Debug)]
@@ -24,7 +22,6 @@ pub struct InstanceEntityBuilder {
     funcs: Vec<Func>,
     memories: Vec<Memory>,
     globals: Vec<Global>,
-    start_fn: Option<FuncIdx>,
     exports: Map<Box<str>, Extern>,
     data_segments: Vec<DataSegment>,
     elem_segments: Vec<ElementSegment>,
@@ -65,31 +62,11 @@ impl InstanceEntityBuilder {
             funcs: vec_with_capacity_exact(len_funcs),
             memories: vec_with_capacity_exact(len_memories),
             globals: vec_with_capacity_exact(len_globals),
-            start_fn: None,
             exports: Map::default(),
             data_segments: Vec::new(),
             elem_segments: Vec::new(),
             layout,
         }
-    }
-
-    /// Sets the start function of the built instance.
-    ///
-    /// # Panics
-    ///
-    /// If the start function has already been set.
-    pub fn set_start(&mut self, start_fn: FuncIdx) {
-        match &mut self.start_fn {
-            Some(index) => panic!("already set start function {index:?}"),
-            None => {
-                self.start_fn = Some(start_fn);
-            }
-        }
-    }
-
-    /// Returns the start function index if any.
-    pub fn get_start(&self) -> Option<FuncIdx> {
-        self.start_fn
     }
 
     /// Returns the [`Memory`] at the `index`.
@@ -191,14 +168,9 @@ impl InstanceEntityBuilder {
     }
 
     /// Finishes constructing the [`InstanceEntity`].
-    ///
-    /// # Note
-    ///
-    /// This moves the exports out of `self` but keeps its handles accessible.
-    pub fn finish(&mut self) -> Result<Box<InstanceEntity>, Error> {
+    pub fn finish(self) -> Box<InstanceEntity> {
         let handles = self.finish_handles();
-        let exports = mem::take(&mut self.exports);
-        Ok(InstanceEntity::new_init(exports, self.layout, handles))
+        InstanceEntity::new_init(self.exports, self.layout, handles)
     }
 
     /// Finishes construction of the [`AnyHandle`] buffer.
