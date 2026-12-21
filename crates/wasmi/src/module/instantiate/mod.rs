@@ -392,6 +392,19 @@ impl<'a> InstanceContext<'a> {
             .and_then(|addr| self.instance.get_memory(addr))
             .unwrap_or_else(|| panic!("missing `Memory` at index: {index}"))
     }
+
+    /// Returns the [`Func`] at `index`.
+    ///
+    /// # Panics
+    ///
+    /// If there is no [`Func`] at `index`.
+    pub fn get_func(&self, index: u32) -> Func {
+        self.instance
+            .layout()
+            .func_addr(index)
+            .and_then(|addr| self.instance.get_func(addr))
+            .unwrap_or_else(|| panic!("missing `Func` at index: {index}"))
+    }
 }
 
 impl EvalContext for InstanceContext<'_> {
