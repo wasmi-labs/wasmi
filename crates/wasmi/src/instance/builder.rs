@@ -1,7 +1,6 @@
 use super::InstanceEntity;
 use crate::{
     ElementSegment,
-    Error,
     Extern,
     ExternType,
     Func,
@@ -14,7 +13,7 @@ use crate::{
     memory::DataSegment,
 };
 use alloc::{boxed::Box, vec::Vec};
-use core::{iter::FusedIterator, mem};
+use core::iter::FusedIterator;
 
 /// A module instance entity builder.
 #[derive(Debug)]
@@ -169,14 +168,9 @@ impl InstanceEntityBuilder {
     }
 
     /// Finishes constructing the [`InstanceEntity`].
-    ///
-    /// # Note
-    ///
-    /// This moves the exports out of `self` but keeps its handles accessible.
-    pub fn finish(&mut self) -> Result<Box<InstanceEntity>, Error> {
+    pub fn finish(self) -> Box<InstanceEntity> {
         let handles = self.finish_handles();
-        let exports = mem::take(&mut self.exports);
-        Ok(InstanceEntity::new_init(exports, self.layout, handles))
+        InstanceEntity::new_init(self.exports, self.layout, handles)
     }
 
     /// Finishes construction of the [`AnyHandle`] buffer.

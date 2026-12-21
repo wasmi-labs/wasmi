@@ -86,7 +86,7 @@ impl Module {
         self.extract_exports(&mut builder);
         self.extract_element_segments(&mut context, &mut builder, &mut evaluator);
         self.extract_data_segments(&mut context, &mut builder);
-        self.initialize_instance(&mut context, handle, &mut builder)?;
+        self.initialize_instance(&mut context, handle, builder);
         self.initialize_table_elements(&mut context, handle, &mut evaluator)?;
         self.initialize_memory_data(&mut context, handle, &mut evaluator)?;
         self.start(&mut context, handle)?;
@@ -103,14 +103,13 @@ impl Module {
         &self,
         mut context: impl AsContextMut,
         handle: Instance,
-        builder: &mut InstanceEntityBuilder,
-    ) -> Result<(), Error> {
+        builder: InstanceEntityBuilder,
+    ) {
         context.as_context_mut().store.inner.initialize_instance(
             handle,
-            builder.finish()?,
+            builder.finish(),
             self.get_imports().len_funcs(),
         );
-        Ok(())
     }
 
     /// Executes the [`Instance`]'s `start` function if any.
