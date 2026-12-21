@@ -534,6 +534,12 @@ impl Module {
         mut context: impl AsContextMut,
         builder: &mut InstanceEntityBuilder,
     ) {
+        if self.instance_layout().len_datas() == 0 {
+            // Note: data segments are only addressable with a `data_count` section, which
+            //       `memory.init` and `data.drop` require. Without it no handles are needed.
+            //       Active data segments are applied by `initialize_memory_data` regardless.
+            return;
+        }
         for segment in &self.inner.data_segments {
             let segment = match segment {
                 InitDataSegment::Active { .. } => DataSegment::new_active(context.as_context_mut()),

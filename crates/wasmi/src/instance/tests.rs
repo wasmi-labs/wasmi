@@ -221,11 +221,10 @@ fn instantiate_with_invalid_func_import() {
     ));
 }
 
-/// Modules without a `data_count` section still get a handle per data segment.
+/// Modules without a `data_count` section get no data segment handles.
 ///
-/// The [`InstanceLayout`] deliberately reports no data segments for such modules — their
-/// addresses are not queryable — so the trailing `handles` buffer holds *more* entries than
-/// the layout accounts for. Deriving the buffer length from the layout truncates it.
+/// Their data segments are not addressable since `memory.init` and `data.drop` require the
+/// `data_count` section. Their active data segments must still be applied.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
 fn instantiate_data_segments_without_data_count() {
@@ -244,7 +243,7 @@ fn instantiate_data_segments_without_data_count() {
     let instance = Instance::new(&mut store, &module, &[]).unwrap();
     let entity = store.inner.resolve_instance(&instance);
     assert!(entity.layout().data_addr(0).is_none());
-    assert_eq!(entity.handles().len(), 3); // 1 memory + 2 data segments
+    assert_eq!(entity.handles().len(), 1); // 1 memory
     let memory = instance.get_memory(&store, "mem").unwrap();
     assert_eq!(&memory.data(&store)[..3], b"abc");
     assert_eq!(&memory.data(&store)[8..10], b"de");
