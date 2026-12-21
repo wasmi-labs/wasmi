@@ -12,6 +12,7 @@ use super::{
     Table0Ptr,
     TableAddr,
     ThinPtr,
+    handle::AnyHandle,
 };
 use crate::{
     ElementSegment,
@@ -44,7 +45,7 @@ use core::{
 ///
 /// The `#[repr(C)]` is important: it puts `header` at offset 0, which is what lets
 /// [`ThinPtr::header`] cast a thin pointer to the allocation into an [`InstanceEntityHeader`],
-/// and it puts `handles` at [`HANDLES_OFFSET`], which is what [`UninitInstanceEntity`] writes
+/// and it puts `handles` at [`HANDLES_OFFSET`], which is what [`InstanceEntityBuilder`] writes
 /// to and [`ThinPtr::entry`] reads from.
 #[derive(Debug)]
 #[repr(C)]
@@ -87,7 +88,7 @@ const HANDLES_OFFSET: usize = {
     offset_of!(HandlesOffset, handles)
 };
 
-// An `UninitInstanceEntity` overwrites and deallocates `handles` entries without dropping them,
+// An `InstanceEntityBuilder` overwrites and deallocates `handles` entries without dropping them,
 // so their type must not have drop glue.
 const _: () = assert!(!needs_drop::<AnyHandleAndEntity>());
 
@@ -150,14 +151,8 @@ impl InstanceEntityHeader {
 impl InstanceEntity {
     /// Creates an uninitialized [`InstanceEntity`].
     pub fn new_uninit() -> Box<Self> {
-        // Safety: there are no handles that would need to be initialized.
-        unsafe {
-            UninitInstanceEntity::new(0).assume_init(
-                InstanceState::Uninitialized,
-                Map::new(),
-                InstanceLayout::uninit(),
-            )
-        }
+        InstanceEntityBuilder::new(InstanceLayout::uninit())
+            .finish_with(InstanceState::Uninitialized, Map::new())
     }
 
     /// Returns `true` if the [`InstanceEntity`] has been fully initialized.
@@ -287,77 +282,107 @@ impl InstanceEntity {
     }
 }
 
-/// An [`InstanceEntity`] allocation whose header and `handles` buffer are not yet initialized.
-///
-/// This allows to write every handle directly to its final place in the [`InstanceEntity`].
+/// Builds an [`InstanceEntity`] in place.
 ///
 /// # Note
 ///
-/// Dropping an [`UninitInstanceEntity`] only deallocates: its header is uninitialized and
+/// Every pushed handle is written directly to its [`InstanceLayout`] address within the
+/// allocation of the [`InstanceEntity`] under construction, so handles of different kinds can be
+/// pushed in any order.
+///
+/// Invariant: for every handle kind `X`, the first `len_X` entries of its group are written.
+/// This is what makes reading entries and finishing the [`InstanceEntity`] sound. Dropping an
+/// unfinished [`InstanceEntityBuilder`] only deallocates: its header is uninitialized and
 /// `handles` entries have no drop glue.
 #[derive(Debug)]
-pub(super) struct UninitInstanceEntity {
-    /// The allocation of [`layout_for_handles`]`(len)` bytes.
+pub struct InstanceEntityBuilder {
+    /// The allocation of [`layout_for_handles`]`(layout.len_handles())` bytes.
     ptr: NonNull<u8>,
-    /// The number of items in the trailing `handles` buffer.
-    len: u32,
+    /// The [`InstanceLayout`] of the [`InstanceEntity`] under construction.
+    layout: InstanceLayout,
+    /// The number of pushed [`Memory`] handles.
+    len_memories: u32,
+    /// The number of pushed [`Global`] handles.
+    len_globals: u32,
+    /// The number of pushed [`Table`] handles.
+    len_tables: u32,
+    /// The number of pushed [`Func`] handles.
+    len_funcs: u32,
+    /// The number of pushed [`ElementSegment`] handles.
+    len_elems: u32,
+    /// The number of pushed [`DataSegment`] handles.
+    len_datas: u32,
 }
 
-impl UninitInstanceEntity {
-    /// Allocates a new [`UninitInstanceEntity`] with `len` uninitialized handles.
-    pub fn new(len: u32) -> Self {
-        let layout = layout_for_handles(len as usize);
-        // Safety: `layout` has a non-zero size since `InstanceEntityHeader` is non-empty.
-        let Some(ptr) = NonNull::new(unsafe { alloc(layout) }) else {
-            handle_alloc_error(layout)
+impl InstanceEntityBuilder {
+    /// Creates a new [`InstanceEntityBuilder`] for an [`InstanceEntity`] with `layout`.
+    pub fn new(layout: InstanceLayout) -> Self {
+        let alloc_layout = layout_for_handles(layout.len_handles() as usize);
+        // Safety: `alloc_layout` has a non-zero size since `InstanceEntityHeader` is non-empty.
+        let Some(ptr) = NonNull::new(unsafe { alloc(alloc_layout) }) else {
+            handle_alloc_error(alloc_layout)
         };
-        Self { ptr, len }
+        Self {
+            ptr,
+            layout,
+            len_memories: 0,
+            len_globals: 0,
+            len_tables: 0,
+            len_funcs: 0,
+            len_elems: 0,
+            len_datas: 0,
+        }
     }
 
-    /// Returns a pointer to the first entry of the trailing `handles` buffer.
-    fn handles(&self) -> NonNull<AnyHandleAndEntity> {
-        // Safety: `HANDLES_OFFSET` is within the allocation, or one past its end if `len == 0`.
-        unsafe { self.ptr.byte_add(HANDLES_OFFSET).cast() }
+    /// Returns a pointer to the entry of the trailing `handles` buffer at `addr`.
+    ///
+    /// # Note
+    ///
+    /// `addr` is in bounds since every [`InstanceLayout`] address is below its `len_handles`.
+    fn entry(&self, addr: impl Into<u32>) -> NonNull<AnyHandleAndEntity> {
+        let index = addr.into();
+        debug_assert!(index < self.layout.len_handles());
+        // Safety: `HANDLES_OFFSET` and `index` are within the allocation as noted above.
+        unsafe {
+            self.ptr
+                .byte_add(HANDLES_OFFSET)
+                .cast::<AnyHandleAndEntity>()
+                .add(index as usize)
+        }
     }
 
-    /// Writes `entry` to the `handles` buffer at `index`.
+    /// Finishes constructing the [`InstanceEntity`] with its `exports`.
     ///
     /// # Panics
     ///
-    /// If `index` is out of bounds.
-    pub fn write(&mut self, index: u32, entry: AnyHandleAndEntity) {
-        assert!(
-            index < self.len,
-            "out of bounds instance handle index: {index}"
-        );
-        // Safety: `index` is in bounds and overwriting an entry has nothing to drop.
-        unsafe { self.handles().add(index as usize).write(entry) }
+    /// If not all handles of the [`InstanceLayout`] have been pushed.
+    pub fn finish(self, exports: Map<Box<str>, Extern>) -> Box<InstanceEntity> {
+        self.finish_with(InstanceState::Initialized, exports)
     }
 
-    /// Returns a shared reference to the entry of the `handles` buffer at `index`.
+    /// Finishes constructing the [`InstanceEntity`] in `state`.
     ///
-    /// # Safety
+    /// # Panics
     ///
-    /// The caller must ensure that the entry at `index` has been written.
-    pub unsafe fn get(&self, index: u32) -> &AnyHandleAndEntity {
-        debug_assert!(index < self.len);
-        // Safety: guaranteed by the caller.
-        unsafe { self.handles().add(index as usize).as_ref() }
-    }
-
-    /// Initializes the header and returns the resulting [`InstanceEntity`].
-    ///
-    /// # Safety
-    ///
-    /// The caller must ensure that all entries of the `handles` buffer have been written.
-    pub unsafe fn assume_init(
+    /// If not all handles of the [`InstanceLayout`] have been pushed.
+    fn finish_with(
         self,
         state: InstanceState,
         exports: Map<Box<str>, Extern>,
-        layout: InstanceLayout,
     ) -> Box<InstanceEntity> {
+        let layout = self.layout;
+        assert!(
+            self.len_memories == layout.len_memories()
+                && self.len_globals == layout.len_globals()
+                && self.len_tables == layout.len_tables()
+                && self.len_funcs == layout.len_funcs()
+                && self.len_elems == layout.len_elems()
+                && self.len_datas == layout.len_datas(),
+            "missing handles for the instance under construction",
+        );
         let this = ManuallyDrop::new(self);
-        let (ptr, len) = (this.ptr, this.len);
+        let ptr = this.ptr;
+        let len = layout.len_handles();
         let header = InstanceEntityHeader {
             len_handles: len,
             state,
@@ -375,8 +400,8 @@ impl UninitInstanceEntity {
                 as *mut InstanceEntity;
         // Safety: `ptr` points to an `InstanceEntity` allocated with the global allocator using
         //         `layout_for_handles(len)`, which is asserted to be the very layout that `Box`
-        //         will use to deallocate it again. Its header was just written and its handles
-        //         are guaranteed by the caller to be initialized.
+        //         will use to deallocate it again. Its header was just written and all of its
+        //         handles have been written as asserted above.
         let entity = unsafe { Box::from_raw(ptr) };
         // Pins the assumption that the entire `ThinPtr<InstanceEntity>` API rests on: that
         // `#[repr(C)]` places `handles` at the offset the buffer was written to. This is
@@ -396,17 +421,80 @@ impl UninitInstanceEntity {
     }
 }
 
-impl Drop for UninitInstanceEntity {
+impl Drop for InstanceEntityBuilder {
     fn drop(&mut self) {
-        // Safety: `ptr` was allocated with this layout in `UninitInstanceEntity::new` and there
+        let alloc_layout = layout_for_handles(self.layout.len_handles() as usize);
+        // Safety: `ptr` was allocated with this layout in `InstanceEntityBuilder::new` and there
         //         is nothing to drop: the header is uninitialized and entries have no drop glue.
-        unsafe { dealloc(self.ptr.as_ptr(), layout_for_handles(self.len as usize)) }
+        unsafe { dealloc(self.ptr.as_ptr(), alloc_layout) }
+    }
+}
+
+macro_rules! impl_push_handle {
+    (
+        $( pub fn $push:ident(&mut self, handle: $handle:ident) = ($len:ident, $addr:ident) );* $(;)?
+    ) => {
+        $(
+            #[doc = concat!("Pushes a [`", stringify!($handle), "`] to the [`InstanceEntity`] under construction.")]
+            ///
+            /// # Panics
+            ///
+            #[doc = concat!("If all [`", stringify!($handle), "`] handles have already been pushed.")]
+            pub fn $push(&mut self, handle: $handle) {
+                let Some(addr) = self.layout.$addr(self.$len) else {
+                    panic!(concat!("too many `", stringify!($handle), "` handles"))
+                };
+                let entry = AnyHandleAndEntity::new(AnyHandle::from(handle));
+                // Safety: overwriting an entry has nothing to drop.
+                unsafe { self.entry(addr).write(entry) };
+                self.$len += 1;
+            }
+        )*
+    };
+}
+impl InstanceEntityBuilder {
+    impl_push_handle! {
+        pub fn push_memory(&mut self, handle: Memory) = (len_memories, memory_addr);
+        pub fn push_global(&mut self, handle: Global) = (len_globals, global_addr);
+        pub fn push_table(&mut self, handle: Table) = (len_tables, table_addr);
+        pub fn push_func(&mut self, handle: Func) = (len_funcs, func_addr);
+        pub fn push_element_segment(&mut self, handle: ElementSegment) = (len_elems, elem_addr);
+        pub fn push_data_segment(&mut self, handle: DataSegment) = (len_datas, data_addr);
+    }
+}
+
+macro_rules! impl_get_handle {
+    (
+        $( pub fn $get:ident(&self, index: u32) -> $handle:ident = ($len:ident, $addr:ident) );* $(;)?
+    ) => {
+        $(
+            #[doc = concat!("Returns the [`", stringify!($handle), "`] at `index`.")]
+            ///
+            /// # Panics
+            ///
+            #[doc = concat!("If no [`", stringify!($handle), "`] has been pushed for `index`.")]
+            pub fn $get(&self, index: u32) -> $handle {
+                let Some(addr) = self.layout.$addr(index).filter(|_| index < self.$len) else {
+                    panic!("missing `{}` at index: {index}", stringify!($handle))
+                };
+                // Safety: `addr` is in the group of `$handle` and its entry has been written.
+                unsafe { self.entry(addr).as_ref().as_typed_ref::<$handle>() }.handle()
+            }
+        )*
+    };
+}
+impl InstanceEntityBuilder {
+    impl_get_handle! {
+        pub fn get_memory(&self, index: u32) -> Memory = (len_memories, memory_addr);
+        pub fn get_global(&self, index: u32) -> Global = (len_globals, global_addr);
+        pub fn get_table(&self, index: u32) -> Table = (len_tables, table_addr);
+        pub fn get_func(&self, index: u32) -> Func = (len_funcs, func_addr);
     }
 }
 
 /// Introspection for the unit tests of the [`InstanceEntity`] allocation.
 ///
-/// The trailing buffer and its length are private since nothing but [`UninitInstanceEntity`]
+/// The trailing buffer and its length are private since nothing but [`InstanceEntityBuilder`]
 /// and the [`ThinPtr`] API may rely on them, yet both are exactly what the allocation tests
 /// need to observe.
 #[cfg(test)]
