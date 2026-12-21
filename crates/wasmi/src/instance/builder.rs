@@ -1,209 +1,118 @@
-use super::InstanceEntity;
-use crate::{
-    ElementSegment,
-    Extern,
-    ExternType,
-    Func,
-    Global,
-    Memory,
-    Module,
-    Table,
-    collections::Map,
-    instance::{AnyHandleAndEntity, InstanceLayout, handle::AnyHandle},
-    memory::DataSegment,
-};
-use alloc::{boxed::Box, vec::Vec};
-use core::iter::FusedIterator;
+#[cfg(doc)]
+use super::InstanceLayout;
+use super::{AnyHandleAndEntity, InstanceEntity, entity::UninitInstanceEntityInner};
+use crate::{ElementSegment, Extern, Func, Global, Memory, Module, Table, memory::DataSegment};
+use alloc::boxed::Box;
 
-/// A module instance entity builder.
+/// An [`InstanceEntity`] under construction.
+///
+/// # Note
+///
+/// Handles are written directly into their final positions according
+/// to the [`InstanceLayout`]. Each handle group is initialized
+/// sequentially and independently of the other groups.
 #[derive(Debug)]
-pub struct InstanceEntityBuilder {
-    tables: Vec<Table>,
-    funcs: Vec<Func>,
-    memories: Vec<Memory>,
-    globals: Vec<Global>,
-    exports: Map<Box<str>, Extern>,
-    data_segments: Vec<DataSegment>,
-    elem_segments: Vec<ElementSegment>,
-    layout: InstanceLayout,
+pub struct UninitInstanceEntity {
+    entity: Box<UninitInstanceEntityInner>,
+    initialized: InitializedHandles,
 }
 
-impl InstanceEntityBuilder {
-    /// Creates a new [`InstanceEntityBuilder`] optimized for the [`Module`].
-    pub fn new(module: &Module) -> Self {
-        fn vec_with_capacity_exact<T>(capacity: usize) -> Vec<T> {
-            let mut v = Vec::new();
-            v.reserve_exact(capacity);
-            v
-        }
-        let mut len_funcs = module.len_funcs();
-        let mut len_globals = module.len_globals();
-        let mut len_tables = module.len_tables();
-        let mut len_memories = module.len_memories();
-        for import in module.imports() {
-            match import.ty() {
-                ExternType::Func(_) => {
-                    len_funcs += 1;
-                }
-                ExternType::Table(_) => {
-                    len_tables += 1;
-                }
-                ExternType::Memory(_) => {
-                    len_memories += 1;
-                }
-                ExternType::Global(_) => {
-                    len_globals += 1;
-                }
+/// Each counter describes an initialized prefix of its group in the instance layout.
+/// Only the corresponding typed push method can extend that prefix.
+#[derive(Debug, Default)]
+struct InitializedHandles {
+    memories: u32,
+    globals: u32,
+    tables: u32,
+    funcs: u32,
+    elems: u32,
+    datas: u32,
+}
+
+// Note: each handle type must be paired with its corresponding
+//       initialization counter and InstanceLayout address method.
+//       The safety of the generated getters and `finish` relies on this.
+macro_rules! impl_handles {
+    (
+        $(
+            $ty:ident => $count:ident, $addr:ident, $push:ident $(, $get:ident)?;
+        )*
+    ) => {
+        $(
+            #[doc = concat!("Appends a [`", stringify!($ty), "`] to its group.")]
+            pub fn $push(&mut self, handle: $ty) {
+                let index = self.initialized.$count;
+                let addr = self.entity.layout().$addr(index)
+                    .expect(concat!("too many ", stringify!($ty), " handles"));
+                self.entity.slots_mut()[u32::from(addr) as usize]
+                    .write(AnyHandleAndEntity::new(handle.into()));
+                self.initialized.$count += 1;
             }
-        }
+
+            $(
+                #[doc = concat!("Returns the [`", stringify!($ty), "`] at `index`.")]
+                #[doc = ""]
+                #[doc = "# Panics"]
+                #[doc = ""]
+                #[doc = "If the handle at `index` has not been initialized."]
+                pub fn $get(&self, index: u32) -> $ty {
+                    assert!(
+                        index < self.initialized.$count,
+                        "missing {} at index: {index}",
+                        stringify!($ty),
+                    );
+                    let addr = self.entity.layout().$addr(index)
+                        .expect("invalid instance handle index");
+                    let slot = &self.entity.slots()[u32::from(addr) as usize];
+                    // Safety: the paired push method writes a handle of this type at
+                    //         this address before advancing the initialized prefix.
+                    unsafe { slot.assume_init_ref().as_typed_ref::<$ty>().handle() }
+                }
+            )?
+        )*
+    };
+}
+
+impl UninitInstanceEntity {
+    /// Allocates the instance header and all its handle slots.
+    pub fn new(module: &Module) -> Self {
         let layout = *module.instance_layout();
         Self {
-            tables: vec_with_capacity_exact(len_tables),
-            funcs: vec_with_capacity_exact(len_funcs),
-            memories: vec_with_capacity_exact(len_memories),
-            globals: vec_with_capacity_exact(len_globals),
-            exports: Map::default(),
-            data_segments: Vec::new(),
-            elem_segments: Vec::new(),
-            layout,
+            entity: UninitInstanceEntityInner::alloc(layout, layout.len_handles()),
+            initialized: InitializedHandles::default(),
         }
     }
 
-    /// Returns the [`Memory`] at the `index`.
+    impl_handles! {
+        Memory => memories, memory_addr, push_memory, get_memory;
+        Global => globals, global_addr, push_global, get_global;
+        Table => tables, table_addr, push_table, get_table;
+        Func => funcs, func_addr, push_func, get_func;
+        ElementSegment => elems, elem_addr, push_element_segment;
+        DataSegment => datas, data_addr, push_data_segment;
+    }
+
+    /// Registers a named export in the instance header.
+    pub fn push_export(&mut self, name: &str, value: Extern) {
+        self.entity.push_export(name, value);
+    }
+
+    /// Finishes construction of the [`InstanceEntity`].
     ///
     /// # Panics
     ///
-    /// If there is no [`Memory`] at the given `index.
-    pub fn get_memory(&self, index: u32) -> Memory {
-        self.memories
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Memory` at index: {index}"))
-    }
-
-    /// Returns the [`Table`] at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no [`Table`] at the given `index.
-    pub fn get_table(&self, index: u32) -> Table {
-        self.tables
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Table` at index: {index}"))
-    }
-
-    /// Returns the [`Global`] at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no [`Global`] at the given `index.
-    pub fn get_global(&self, index: u32) -> Global {
-        self.globals
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Global` at index: {index}"))
-    }
-
-    /// Returns the function at the `index`.
-    ///
-    /// # Panics
-    ///
-    /// If there is no function at the given `index.
-    pub fn get_func(&self, index: u32) -> Func {
-        self.funcs
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| panic!("missing `Func` at index: {index}"))
-    }
-
-    /// Returns the pushed [`ElementSegment`]s.
-    pub fn element_segments(&self) -> &[ElementSegment] {
-        &self.elem_segments
-    }
-
-    /// Pushes a new [`Memory`] to the [`InstanceEntity`] under construction.
-    pub fn push_memory(&mut self, memory: Memory) {
-        self.memories.push(memory);
-    }
-
-    /// Pushes a new [`Table`] to the [`InstanceEntity`] under construction.
-    pub fn push_table(&mut self, table: Table) {
-        self.tables.push(table);
-    }
-
-    /// Pushes a new [`Global`] to the [`InstanceEntity`] under construction.
-    pub fn push_global(&mut self, global: Global) {
-        self.globals.push(global);
-    }
-
-    /// Pushes a new [`Func`] to the [`InstanceEntity`] under construction.
-    pub fn push_func(&mut self, func: Func) {
-        self.funcs.push(func);
-    }
-
-    /// Pushes a new [`Extern`] under the given `name` to the [`InstanceEntity`] under construction.
-    ///
-    /// # Panics
-    ///
-    /// If the name has already been used by an already pushed [`Extern`].
-    pub fn push_export(&mut self, name: &str, new_value: Extern) {
-        if let Some(old_value) = self.exports.get(name) {
-            panic!(
-                "tried to register {new_value:?} for name {name} \
-                but name is already used by {old_value:?}",
-            )
-        }
-        self.exports.insert(name.into(), new_value);
-    }
-
-    /// Pushes the [`DataSegment`] to the [`InstanceEntity`] under construction.
-    pub fn push_data_segment(&mut self, segment: DataSegment) {
-        self.data_segments.push(segment);
-    }
-
-    /// Pushes the [`ElementSegment`] to the [`InstanceEntity`] under construction.
-    pub fn push_element_segment(&mut self, segment: ElementSegment) {
-        self.elem_segments.push(segment);
-    }
-
-    /// Finishes constructing the [`InstanceEntity`].
+    /// If any handle group has not been fully initialized.
     pub fn finish(self) -> Box<InstanceEntity> {
-        let handles = self.finish_handles();
-        InstanceEntity::new_init(self.exports, self.layout, handles)
-    }
-
-    /// Finishes construction of the [`AnyHandle`] buffer.
-    fn finish_handles(&self) -> Vec<AnyHandleAndEntity> {
-        fn handle_and_cache_iter<T>(
-            slice: &[T],
-        ) -> impl ExactSizeIterator<Item = AnyHandleAndEntity> + FusedIterator
-        where
-            T: Clone,
-            AnyHandle: From<T>,
-        {
-            slice
-                .iter()
-                .cloned()
-                .map(AnyHandle::from)
-                .map(AnyHandleAndEntity::new)
-        }
-
-        // Note: this is not `InstanceLayout` based since modules without a `data_count`
-        //       section do not expose addresses for their data segments.
-        let len_handles = self.memories.len()
-            + self.globals.len()
-            + self.tables.len()
-            + self.funcs.len()
-            + self.elem_segments.len()
-            + self.data_segments.len();
-        let mut handles = Vec::with_capacity(len_handles);
-        handles.extend(handle_and_cache_iter(&self.memories));
-        handles.extend(handle_and_cache_iter(&self.globals));
-        handles.extend(handle_and_cache_iter(&self.tables));
-        handles.extend(handle_and_cache_iter(&self.funcs));
-        handles.extend(handle_and_cache_iter(&self.elem_segments));
-        handles.extend(handle_and_cache_iter(&self.data_segments));
-        handles
+        let layout = self.entity.layout();
+        let counts = self.initialized;
+        assert_eq!(counts.memories, layout.len_memories());
+        assert_eq!(counts.globals, layout.len_globals());
+        assert_eq!(counts.tables, layout.len_tables());
+        assert_eq!(counts.funcs, layout.len_funcs());
+        assert_eq!(counts.elems, layout.len_elems());
+        assert_eq!(counts.datas, layout.len_datas());
+        // Safety: the groups are disjoint and cover the allocation. Each initialized
+        //         prefix now spans its whole group and holds the expected handle kind.
+        unsafe { self.entity.finish() }
     }
 }

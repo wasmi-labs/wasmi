@@ -19,10 +19,10 @@ use crate::{
     Func,
     Instance,
     InstanceEntity,
-    InstanceEntityBuilder,
     Memory,
     Ref,
     Table,
+    UninitInstanceEntity,
     core::{CoreElementSegment, CoreGlobal, IndexType, RawRef, RawVal},
     engine::Inst,
     error::ErrorKind,
@@ -73,7 +73,7 @@ impl Module {
             return Err(Error::from(InstantiationError::TooManyInstances));
         }
         let handle = context.as_context_mut().store.inner.alloc_instance();
-        let mut builder = InstanceEntity::build(self);
+        let mut builder = UninitInstanceEntity::new(self);
         let mut evaluator = ConstExprEvaluator::default();
 
         self.extract_imports(&context, &mut builder, externals)?;
@@ -101,7 +101,7 @@ impl Module {
         &self,
         mut context: impl AsContextMut,
         handle: Instance,
-        builder: InstanceEntityBuilder,
+        builder: UninitInstanceEntity,
     ) {
         context.as_context_mut().store.inner.initialize_instance(
             handle,
@@ -135,7 +135,7 @@ impl Module {
     fn extract_imports<I>(
         &self,
         store: impl AsContext,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
         externals: I,
     ) -> Result<(), InstantiationError>
     where
@@ -221,7 +221,7 @@ impl Module {
     fn extract_functions(
         &self,
         mut context: impl AsContextMut,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
         handle: Instance,
     ) {
         // Note: this is the uninitialized placeholder entity of `handle`. Successful
@@ -250,7 +250,7 @@ impl Module {
     fn extract_tables(
         &self,
         mut context: impl AsContextMut,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
     ) -> Result<(), InstantiationError> {
         let ctx = context.as_context_mut().store;
         // Imported tables already exist in the store and were counted when they were created.
@@ -280,7 +280,7 @@ impl Module {
     fn extract_memories(
         &self,
         mut context: impl AsContextMut,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
     ) -> Result<(), InstantiationError> {
         let ctx = context.as_context_mut().store;
         // Imported memories already exist in the store and were counted when they were created.
@@ -308,7 +308,7 @@ impl Module {
     fn extract_globals(
         &self,
         mut context: impl AsContextMut,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
         evaluator: &mut ConstExprEvaluator,
     ) {
         for (global_type, global_init) in self.internal_globals() {
@@ -327,11 +327,11 @@ impl Module {
 /// The [`EvalContext`] of an [`Instance`] under construction.
 struct InstanceBuilderContext<'a, 'b> {
     store: &'a StoreInner,
-    builder: &'b InstanceEntityBuilder,
+    builder: &'b UninitInstanceEntity,
 }
 impl<'a, 'b> InstanceBuilderContext<'a, 'b> {
     /// Creates a new [`InstanceBuilderContext`].
-    pub fn new(store: &'a StoreInner, builder: &'b InstanceEntityBuilder) -> Self {
+    pub fn new(store: &'a StoreInner, builder: &'b UninitInstanceEntity) -> Self {
         Self { store, builder }
     }
 }
@@ -439,7 +439,7 @@ impl Module {
     }
 
     /// Extracts the Wasm exports from the module and registers them into the [`Instance`].
-    fn extract_exports(&self, builder: &mut InstanceEntityBuilder) {
+    fn extract_exports(&self, builder: &mut UninitInstanceEntity) {
         for (field, idx) in &self.module_header().exports {
             let external = match idx {
                 export::ExternIdx::Func(func_index) => {
@@ -471,7 +471,7 @@ impl Module {
     fn extract_element_segments(
         &self,
         mut context: impl AsContextMut,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
         evaluator: &mut ConstExprEvaluator,
     ) {
         for segment in &self.module_header().element_segments[..] {
@@ -567,7 +567,7 @@ impl Module {
     fn extract_data_segments(
         &self,
         mut context: impl AsContextMut,
-        builder: &mut InstanceEntityBuilder,
+        builder: &mut UninitInstanceEntity,
     ) {
         if self.instance_layout().len_datas() == 0 {
             // Note: data segments are only addressable with a `data_count` section, which

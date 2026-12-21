@@ -129,6 +129,13 @@ impl InstanceLayout {
         self.end_datas - self.end_elems
     }
 
+    /// Returns the total number of handles in the associated instance.
+    #[inline]
+    pub fn len_handles(&self) -> u32 {
+        // Note: data segments are placed last.
+        self.end_datas
+    }
+
     /// Returns the [`MemoryAddr`] for a [`Memory`] Wasm index.
     #[inline]
     pub fn memory_addr(&self, index: u32) -> Option<MemoryAddr> {
