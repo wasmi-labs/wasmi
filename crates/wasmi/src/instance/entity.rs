@@ -161,14 +161,6 @@ impl InstanceEntityHeader {
     }
 }
 
-impl<T> InstanceEntityRepr<T> {
-    /// Returns the layout shared by all instances of the module.
-    #[inline]
-    pub(super) fn layout(&self) -> &InstanceLayout {
-        self.header.layout()
-    }
-}
-
 /// The header is initialized immediately and owns the exports even on early return.
 impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
     /// Allocates the final instance with space for `len_handles` entries.
@@ -207,6 +199,12 @@ impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
         );
         debug_assert_eq!(Layout::for_value::<Self>(&entity), alloc_layout);
         entity
+    }
+
+    /// Returns the layout shared by all instances of the module.
+    #[inline]
+    pub(super) fn layout(&self) -> &InstanceLayout {
+        self.header.layout()
     }
 
     /// Returns the handle slots of the instance under construction.
