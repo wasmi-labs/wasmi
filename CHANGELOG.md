@@ -33,6 +33,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Thanks to [9il](https://github.com/9il) for raising the issue and providing a benchmark! [#2168]
 - Reduced the memory usage of `Module`s with active data segments by reserving the exact number of bytes needed. [#2174]
   - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for implementing the improvement!
+- Reduced heap allocations and copying during Wasm module instantiation by initializing instance handles directly in their final buffer. [#2185]
 - Updated `wasm-tools` dependencies from v228 to v264. [#2161]
   - Validation is stricter, e.g. passive data segments and the data count section require `bulk-memory`
     and function bodies larger than 7,654,321 bytes are rejected.
@@ -59,6 +60,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Make use of Rust standard library APIs stabilized up to Rust 1.93. [#2167]
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
+[#2185]: https://github.com/wasmi-labs/wasmi/pull/2185
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
 [#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
 [#2184]: https://github.com/wasmi-labs/wasmi/pull/2184

@@ -7,7 +7,6 @@ use super::{
     FuncAddr,
     GlobalAddr,
     HandleAndEntity,
-    InstanceEntityBuilder,
     InstanceLayout,
     MemoryAddr,
     Table0Ptr,
@@ -19,7 +18,6 @@ use crate::{
     Func,
     Global,
     Memory,
-    Module,
     Table,
     collections::Map,
     core::CoreTable,
@@ -29,11 +27,10 @@ use crate::{
 use alloc::{
     alloc::{alloc, handle_alloc_error},
     boxed::Box,
-    vec::Vec,
 };
 use core::{
     alloc::Layout,
-    mem::{needs_drop, offset_of},
+    mem::{MaybeUninit, needs_drop, offset_of},
     ptr::{self, NonNull},
 };
 
@@ -42,18 +39,22 @@ use core::{
 /// # Note
 ///
 /// This is a dynamically sized type: its `handles` buffer is allocated inline behind the
-/// [`InstanceEntityHeader`] instead of behind another pointer. This allows the Wasmi executor to
-/// reach a [`AnyHandleAndEntity`] with a single indirection from its thin `Inst` pointer.
+/// [`InstanceEntityHeader`] instead of behind another pointer. This allows the Wasmi executor
+/// to reach an [`AnyHandleAndEntity`] with a single indirection from its thin `Inst` pointer.
+///
+/// During construction `T` is `MaybeUninit<AnyHandleAndEntity>` so that handles can be
+/// initialized directly in their final positions. Once all handles have been initialized,
+/// the allocation is converted into an `InstanceEntity<AnyHandleAndEntity>` without copying.
 ///
 /// The `#[repr(C)]` is important: it puts `header` at offset 0, which is what lets
-/// [`ThinPtr::header`] cast a thin pointer to the allocation into an [`InstanceEntityHeader`],
-/// and it puts `handles` at [`HANDLES_OFFSET`], which is what [`InstanceEntity::alloc`] writes
-/// to and [`ThinPtr::entry`] reads from.
+/// [`ThinPtr::header`] cast a thin pointer to the allocation into an [`InstanceEntityHeader`].
+/// Since [`MaybeUninit<T>`] has the same size and alignment as `T`, both representations
+/// place `handles` at [`HANDLES_OFFSET`], which is where [`ThinPtr::entry`] reads from.
 #[derive(Debug)]
 #[repr(C)]
-pub struct InstanceEntity {
+pub struct InstanceEntity<T = AnyHandleAndEntity> {
     header: InstanceEntityHeader,
-    handles: [AnyHandleAndEntity],
+    handles: [T],
 }
 
 /// The sized header preceding the trailing `handles` buffer of an [`InstanceEntity`].
@@ -90,8 +91,9 @@ const HANDLES_OFFSET: usize = {
     offset_of!(HandlesOffset, handles)
 };
 
-// The `handles` buffer is moved into the allocation with a single bitwise copy, so its element
-// type must not have drop glue that would then run a second time on the source `Vec`.
+// Note: dropping a partially initialized instance does not drop
+//       handles already written into its `MaybeUninit` slots.
+//       Therefore instance handles must not require drop glue.
 const _: () = assert!(!needs_drop::<AnyHandleAndEntity>());
 
 /// The state of an [`InstanceEntity`].
@@ -132,7 +134,7 @@ fn layout_for_handles(len: usize) -> Layout {
 ///
 /// Unlike [`HANDLES_OFFSET`], which is derived from a sized twin, this is what `#[repr(C)]`
 /// actually computed for the dynamically sized [`InstanceEntity`].
-fn handles_offset(entity: &InstanceEntity) -> usize {
+fn handles_offset<T>(entity: &InstanceEntity<T>) -> usize {
     (&raw const entity.handles).cast::<u8>().addr() - ptr::from_ref(entity).cast::<u8>().addr()
 }
 
@@ -150,52 +152,25 @@ impl InstanceEntityHeader {
     }
 }
 
-impl InstanceEntity {
-    /// Creates an uninitialized [`InstanceEntity`].
-    pub fn new_uninit() -> Box<Self> {
-        Self::alloc(
-            InstanceState::Uninitialized,
-            Map::new(),
-            InstanceLayout::uninit(),
-            [],
-        )
+impl<T> InstanceEntity<T> {
+    /// Returns the layout shared by all instances of the module.
+    #[inline]
+    pub fn layout(&self) -> &InstanceLayout {
+        self.header.layout()
     }
+}
 
-    /// Creates an initialized [`InstanceEntity`].
-    pub(super) fn new_init<I>(
-        exports: Map<Box<str>, Extern>,
-        layout: InstanceLayout,
-        handles: I,
-    ) -> Box<Self>
-    where
-        I: IntoIterator<Item = AnyHandleAndEntity, IntoIter: ExactSizeIterator>,
-    {
-        Self::alloc(InstanceState::Initialized, exports, layout, handles)
-    }
+/// The header is initialized immediately and owns the exports even on early return.
+pub(super) type UninitInstanceEntity = InstanceEntity<MaybeUninit<AnyHandleAndEntity>>;
 
-    /// Allocates a new [`InstanceEntity`] with the trailing `handles` buffer.
-    ///
-    /// # Panics
-    ///
-    /// If `handles` yields more items than fit into a `u32`.
-    fn alloc<I>(
-        state: InstanceState,
-        exports: Map<Box<str>, Extern>,
-        layout: InstanceLayout,
-        handles: I,
-    ) -> Box<Self>
-    where
-        I: IntoIterator<Item = AnyHandleAndEntity>,
-    {
-        let handles = Vec::from_iter(handles);
-        let len = handles.len();
-        let Ok(len_handles) = u32::try_from(len) else {
-            too_many_handles(len)
-        };
+impl UninitInstanceEntity {
+    /// Allocates the final instance with space for `len_handles` entries.
+    pub(super) fn alloc(layout: InstanceLayout, len_handles: u32) -> Box<Self> {
+        let len = len_handles as usize;
         let header = InstanceEntityHeader {
             len_handles,
-            state,
-            exports,
+            state: InstanceState::Uninitialized,
+            exports: Map::new(),
             layout,
             table0: None,
         };
@@ -204,43 +179,80 @@ impl InstanceEntity {
         let Some(ptr) = NonNull::new(unsafe { alloc(alloc_layout) }) else {
             handle_alloc_error(alloc_layout)
         };
-        // Safety: `ptr` is a fresh allocation of `alloc_layout` bytes, which reserves the
-        //         header at offset 0 and `len` handles at `HANDLES_OFFSET`, both properly
-        //         aligned. Copying the entries out of `handles` moves them since
-        //         `AnyHandleAndEntity` has no drop glue, so dropping the `Vec` afterwards
-        //         releases only its buffer.
-        unsafe {
-            ptr.cast::<InstanceEntityHeader>().write(header);
-            ptr.byte_add(HANDLES_OFFSET)
-                .cast::<AnyHandleAndEntity>()
-                .copy_from_nonoverlapping(NonNull::from(handles.as_slice()).cast(), len);
-        }
-        // Note: this fat-pointer cast is the stable-Rust replacement for the unstable
-        //       `ptr::from_raw_parts`. Source and target metadata are both the trailing
-        //       slice length, so the cast preserves it.
-        let ptr = ptr::slice_from_raw_parts_mut(ptr.as_ptr().cast::<AnyHandleAndEntity>(), len)
-            as *mut InstanceEntity;
-        // Safety: `ptr` points to a fully initialized `InstanceEntity` allocated with the
-        //         global allocator using `alloc_layout`, which is asserted to be the very
-        //         layout that `Box` will use to deallocate it again.
+        // Safety: the header is at offset zero in a fresh, suitably aligned allocation.
+        unsafe { ptr.cast::<InstanceEntityHeader>().write(header) };
+        // Note: this fat-pointer cast is the stable-Rust replacement for the
+        //       unstable `ptr::from_raw_parts`. Source and target metadata
+        //       are both the trailing slice length.
+        let ptr = ptr::slice_from_raw_parts_mut(
+            ptr.as_ptr().cast::<MaybeUninit<AnyHandleAndEntity>>(),
+            len,
+        ) as *mut Self;
+        // Safety: the header is initialized and the trailing `MaybeUninit`
+        //         entries permit uninitialized memory. The allocation uses
+        //         the global allocator with the same size and alignment
+        //         that `Box` uses for deallocation.
         let entity = unsafe { Box::from_raw(ptr) };
-        // Pins the assumption that the entire `ThinPtr<InstanceEntity>` API rests on: that
-        // `#[repr(C)]` places `handles` at the offset the buffer was just written to. This is
-        // checked unconditionally since it costs a single comparison per instantiation.
         assert_eq!(
             handles_offset(&entity),
             HANDLES_OFFSET,
             "unexpected offset of the trailing instance handles buffer",
         );
-        // Note: unlike the assert above this only guards `Box`'s deallocation, which is local
-        //       to this type, and therefore stays a `debug_assert`.
         debug_assert_eq!(Layout::for_value::<Self>(&entity), alloc_layout);
         entity
     }
 
-    /// Creates a new [`InstanceEntityBuilder`].
-    pub fn build(module: &Module) -> InstanceEntityBuilder {
-        InstanceEntityBuilder::new(module)
+    /// Returns the handle slots of the instance under construction.
+    pub(super) fn slots(&self) -> &[MaybeUninit<AnyHandleAndEntity>] {
+        &self.handles
+    }
+
+    /// Returns exclusive access to the handle slots under construction.
+    pub(super) fn slots_mut(&mut self) -> &mut [MaybeUninit<AnyHandleAndEntity>] {
+        &mut self.handles
+    }
+
+    /// Registers an export in the final header.
+    pub(super) fn push_export(&mut self, name: &str, value: Extern) {
+        if let Some(old) = self.header.exports.get(name) {
+            panic!("tried to register {value:?} for name {name} already used by {old:?}")
+        }
+        self.header.exports.insert(name.into(), value);
+    }
+
+    /// Converts the allocation into an [`InstanceEntity`] without copying
+    /// its handles or changing its [`InstanceState`].
+    ///
+    /// # Safety
+    ///
+    /// Every handle slot must contain an initialized handle of the
+    /// corresponding kind according to the instance layout.
+    unsafe fn assume_init_handles(self: Box<Self>) -> Box<InstanceEntity> {
+        let ptr = Box::into_raw(self) as *mut InstanceEntity;
+        // Safety: both repr(C) types have the same header, tail offset, alignment
+        //         and slice length. MaybeUninit preserves the element layout and
+        //         the caller guarantees that every element is valid.
+        unsafe { Box::from_raw(ptr) }
+    }
+
+    /// Marks the instance as initialized and returns its final allocation.
+    ///
+    /// # Safety
+    ///
+    /// Same as for [`Self::assume_init_handles`].
+    pub(super) unsafe fn finish(mut self: Box<Self>) -> Box<InstanceEntity> {
+        self.header.state = InstanceState::Initialized;
+        // Safety: guaranteed by the caller.
+        unsafe { self.assume_init_handles() }
+    }
+}
+
+impl InstanceEntity {
+    /// Creates a header-only placeholder for a reserved instance handle.
+    pub fn new_uninit() -> Box<Self> {
+        let entity = UninitInstanceEntity::alloc(InstanceLayout::uninit(), 0);
+        // Safety: there are no slots. Keep the logical state uninitialized.
+        unsafe { entity.assume_init_handles() }
     }
 
     /// Returns `true` if the [`InstanceEntity`] has been fully initialized.
@@ -249,12 +261,6 @@ impl InstanceEntity {
             self.header.state,
             InstanceState::Initialized | InstanceState::WarmedUp
         )
-    }
-
-    /// Returns a shared reference to the [`InstanceLayout`] of `self`.
-    #[inline]
-    pub fn layout(&self) -> &InstanceLayout {
-        self.header.layout()
     }
 
     /// Returns the [`AnyHandleAndEntity`] entry for `addr` if any.
@@ -372,9 +378,7 @@ impl InstanceEntity {
 
 /// Introspection for the unit tests of the [`InstanceEntity`] allocation.
 ///
-/// The trailing buffer and its length are private since nothing but [`InstanceEntity::alloc`]
-/// and the [`ThinPtr`] API may rely on them, yet both are exactly what the allocation tests
-/// need to observe.
+/// The allocation tests inspect both the actual slice and the length stored in the header.
 #[cfg(test)]
 impl InstanceEntity {
     /// Returns the trailing `handles` buffer of `self`.
