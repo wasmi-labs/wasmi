@@ -2,7 +2,6 @@ use alloc::sync::Arc;
 use core::{
     error::Error,
     fmt::{self, Debug},
-    mem,
 };
 
 /// Fuel costs of Wasm operations whose cost depends on their input size.
@@ -64,7 +63,7 @@ impl FuelCosts for DefaultFuelCosts {
     }
 }
 
-/// Type storing all kinds of fuel costs of instructions.
+/// Provides either the [`DefaultFuelCosts`] or custom [`FuelCosts`].
 #[derive(Default, Clone)]
 pub struct FuelCostsProvider {
     /// Optional custom fuel costs.
@@ -73,111 +72,51 @@ pub struct FuelCostsProvider {
 
 impl Debug for FuelCostsProvider {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let bytes_per_fuel = self.bytes_copied_per_fuel();
-        let fuel_per_bytes_translated = self.fuel_per_bytes_translated();
-        let fuel_per_bytes_validated = self.fuel_per_bytes_validated();
         f.debug_struct("FuelCostsProvider")
-            .field("bytes_copied_per_fuel", &bytes_per_fuel)
-            .field("fuel_per_bytes_translated", &fuel_per_bytes_translated)
-            .field("fuel_per_bytes_validated", &fuel_per_bytes_validated)
+            .field("custom", &self.custom.is_some())
             .finish()
     }
 }
 
 impl FuelCostsProvider {
-    /// Creates a new [`FuelCostsProvider`] from the given [`CustomFuelCosts`].
-    pub fn custom(custom: CustomFuelCosts) -> Self {
+    /// Creates a new [`FuelCostsProvider`] from the given custom [`FuelCosts`].
+    pub fn custom(costs: impl FuelCosts + Send + Sync + 'static) -> Self {
         Self {
-            custom: Some(Arc::new(custom)),
+            custom: Some(Arc::new(costs)),
         }
     }
 
-    /// Returns either the default or the custom fuel costs for `f`.
-    fn get_costs(&self, f: impl FnOnce(&(dyn FuelCosts + 'static)) -> u32) -> u32 {
+    /// Returns either the custom or the default [`FuelCosts`].
+    fn costs(&self) -> &(dyn FuelCosts + Send + Sync) {
         match self.custom.as_deref() {
-            Some(costs) => f(costs),
-            None => f(&DefaultFuelCosts),
+            Some(costs) => costs,
+            None => &DefaultFuelCosts,
         }
     }
 
-    /// Returns the number of bytes that can be copied per unit of fuel.
-    fn bytes_copied_per_fuel(&self) -> u32 {
-        self.get_costs(FuelCosts::bytes_copied_per_fuel)
+    /// Forwards to [`FuelCosts::copy_bytes`].
+    pub fn copy_bytes(&self, len: usize) -> u64 {
+        self.costs().copy_bytes(len)
     }
 
-    /// Returns the amount of fuel required to translate one byte from Wasm bytecode to Wasmi IR.
-    fn fuel_per_bytes_translated(&self) -> u32 {
-        self.get_costs(FuelCosts::fuel_per_bytes_translated)
+    /// Forwards to [`FuelCosts::copy_references`].
+    pub fn copy_references(&self, len: usize) -> u64 {
+        self.costs().copy_references(len)
     }
 
-    /// Returns the amount of fuel required to validate one byte of Wasm bytecode.
-    fn fuel_per_bytes_validated(&self) -> u32 {
-        self.get_costs(FuelCosts::fuel_per_bytes_validated)
+    /// Forwards to [`FuelCosts::translate_func`].
+    pub fn translate_func(&self, len: usize) -> u64 {
+        self.costs().translate_func(len)
     }
 
-    /// Returns the amount of fuel required to translate `len_bytes` of Wasm bytecode.
-    ///
-    /// # Note
-    ///
-    /// - On overflow this returns [`u64::MAX`].
-    pub fn fuel_for_translating_bytes(&self, len_bytes: u64) -> u64 {
-        let fuel_per_bytes = self.fuel_per_bytes_translated();
-        len_bytes.saturating_mul(u64::from(fuel_per_bytes))
+    /// Forwards to [`FuelCosts::validate_func`].
+    pub fn validate_func(&self, len: usize) -> u64 {
+        self.costs().validate_func(len)
     }
 
-    /// Returns the amount of fuel required to validate `len_bytes` of Wasm bytecode.
-    ///
-    /// # Note
-    ///
-    /// - On overflow this returns [`u64::MAX`].
-    pub fn fuel_for_validating_bytes(&self, len_bytes: u64) -> u64 {
-        let fuel_per_bytes = self.fuel_per_bytes_validated();
-        len_bytes.saturating_mul(u64::from(fuel_per_bytes))
-    }
-
-    /// Returns the amount of fuel required to zero-initialize `len_locals` non-parameter Wasm locals.
-    pub fn fuel_for_zeroed_locals(&self, len_locals: u32) -> u64 {
-        u64::from(self.get_costs(|costs| costs.fuel_for_zeroed_locals(len_locals)))
-    }
-
-    /// Returns the fuel costs for `len_bytes` byte copies in Wasmi IR.
-    ///
-    /// # Note
-    ///
-    /// - On overflow this returns [`u64::MAX`].
-    /// - The following Wasmi IR instructions may make use of this:
-    ///     - calls (parameter passing)
-    ///     - `memory.grow`
-    ///     - `memory.copy`
-    ///     - `memory.fill`
-    ///     - `memory.init`
-    ///     - `copy_span`
-    ///     - `copy_many`
-    ///     - `return_span`
-    ///     - `return_many`
-    ///     - `table.grow` (+ variants)
-    ///     - `table.copy` (+ variants)
-    ///     - `table.fill` (+ variants)
-    ///     - `table.init` (+ variants)
-    fn fuel_for_copying_bytes(&self, len_bytes: u64) -> u64 {
-        let bytes_per_fuel = self.bytes_copied_per_fuel();
-        if bytes_per_fuel == 0 {
-            return u64::MAX;
-        }
-        len_bytes.saturating_div(u64::from(bytes_per_fuel))
-    }
-
-    /// Returns the fuel costs for copying `len` items of type `T`.
-    ///
-    /// # Note
-    ///
-    /// - On overflow this returns [`u64::MAX`].
-    pub fn fuel_for_copying_values<T>(&self, len_values: u64) -> u64 {
-        let Ok(bytes_per_value) = u64::try_from(mem::size_of::<T>()) else {
-            return u64::MAX;
-        };
-        let len_bytes = len_values.saturating_mul(bytes_per_value);
-        self.fuel_for_copying_bytes(len_bytes)
+    /// Forwards to [`FuelCosts::zero_locals`].
+    pub fn zero_locals(&self, len: usize) -> u64 {
+        self.costs().zero_locals(len)
     }
 }
 
