@@ -32,49 +32,56 @@ pub trait FuelCosts {
 pub struct DefaultFuelCosts;
 
 impl DefaultFuelCosts {
-    /// Bytes copied per unit of fuel.
-    ///
-    /// This `memcpy` cost is the baseline that the other costs were benchmarked against.
-    const BYTES_PER_FUEL: u64 = 64;
+    /// Returns the fuel for copying `len` items of `item_size` bytes each, rounded up.
+    fn copy_items(len: usize, item_size: u64) -> u64 {
+        /// Bytes copied per unit of fuel.
+        ///
+        /// This `memcpy` cost is the baseline that the other costs were benchmarked against.
+        const BYTES_PER_FUEL: u64 = 64;
+
+        usize_to_u64_sat(len)
+            .saturating_mul(item_size)
+            .div_ceil(BYTES_PER_FUEL)
+    }
 }
 
 /// Converts `len` to `u64`, saturating on overflow.
-fn len_to_u64(len: usize) -> u64 {
+fn usize_to_u64_sat(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
 }
 
 impl FuelCosts for DefaultFuelCosts {
     #[inline]
     fn copy_bytes(&self, len: usize) -> u64 {
-        len_to_u64(len) / Self::BYTES_PER_FUEL
+        Self::copy_items(len, 1)
     }
 
     #[inline]
     fn copy_references(&self, len: usize) -> u64 {
         /// Size of a table reference in bytes.
         const BYTES_PER_REF: u64 = size_of::<RawRef>() as u64;
-        len_to_u64(len).saturating_mul(BYTES_PER_REF) / Self::BYTES_PER_FUEL
+        Self::copy_items(len, BYTES_PER_REF)
     }
 
     #[inline]
     fn translate_func(&self, len: usize) -> u64 {
-        /// Fuel per translated byte, benchmarked relative to `BYTES_PER_FUEL`.
-        const TRANSLATION_FACTOR: u64 = 7;
-        len_to_u64(len).saturating_mul(TRANSLATION_FACTOR)
+        /// Translating one byte costs as much as copying this many bytes on average (benchmarked).
+        const TRANSLATION_FACTOR: u64 = 448; // = 7 fuel per byte
+        Self::copy_items(len, TRANSLATION_FACTOR)
     }
 
     #[inline]
     fn validate_func(&self, len: usize) -> u64 {
-        /// Fuel per validated byte, benchmarked relative to `BYTES_PER_FUEL`.
-        const VALIDATION_FACTOR: u64 = 2;
-        len_to_u64(len).saturating_mul(VALIDATION_FACTOR)
+        /// Validating one byte costs as much as copying this many bytes on average (benchmarked).
+        const VALIDATION_FACTOR: u64 = 128; // = 2 fuel per byte
+        Self::copy_items(len, VALIDATION_FACTOR)
     }
 
     #[inline]
     fn zero_locals(&self, len: usize) -> u64 {
-        /// Locals zero-initialized per unit of fuel.
-        const LOCALS_PER_FUEL: u64 = 8;
-        len_to_u64(len).div_ceil(LOCALS_PER_FUEL)
+        /// Size of a local in bytes, i.e. one 8-byte cell.
+        const BYTES_PER_LOCAL: u64 = 8;
+        Self::copy_items(len, BYTES_PER_LOCAL)
     }
 }
 
