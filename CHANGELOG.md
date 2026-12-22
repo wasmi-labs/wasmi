@@ -34,6 +34,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Reduced the memory usage of `Module`s with active data segments by reserving the exact number of bytes needed. [#2174]
   - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for implementing the improvement!
 - Reduced heap allocations and copying during Wasm module instantiation by initializing instance handles directly in their final buffer. [#2185]
+  - Thanks to [Gabriel Nogueira](https://github.com/gabrielhnf) for implementing the improvement!
 - Updated `wasm-tools` dependencies from v228 to v264. [#2161]
   - Validation is stricter, e.g. passive data segments and the data count section require `bulk-memory`
     and function bodies larger than 7,654,321 bytes are rejected.

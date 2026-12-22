@@ -1,5 +1,5 @@
 use self::cache::{AnyHandleAndEntity, Table0Ptr};
-pub(crate) use self::{builder::InstanceEntityBuilder, cache::HandleAndEntity};
+pub(crate) use self::{cache::HandleAndEntity, entity::InstanceEntityBuilder};
 pub use self::{
     entity::InstanceEntity,
     exports::{Export, ExportsIter, Extern, ExternType},
@@ -23,7 +23,6 @@ use crate::{
     store::Stored,
 };
 
-mod builder;
 mod cache;
 mod entity;
 mod exports;
