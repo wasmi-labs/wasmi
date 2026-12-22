@@ -24,7 +24,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - This mirrors Wasmtime and also applies to `wasmi_core::TableType::new[64]`.
   - Added `TableError::InvalidTableType`.
 - Marked Wasmi's public error enums and `TrapCode` as `#[non_exhaustive]`. [#2183]
-- Redesigned the `FuelCosts` trait and made it public so users can customize dynamic fuel costs. [#2072]
+- Redesigned the `FuelCosts` trait and made it public so users can customize dynamic fuel costs. [#2191]
   - `Config::fuel_cost` now takes `impl FuelCosts` and `DefaultFuelCosts` provides Wasmi's defaults.
   - Removed `CustomFuelCosts`.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
@@ -65,7 +65,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
 [#2185]: https://github.com/wasmi-labs/wasmi/pull/2185
-[#2072]: https://github.com/wasmi-labs/wasmi/issues/2072
+[#2191]: https://github.com/wasmi-labs/wasmi/pull/2191
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
 [#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
 [#2184]: https://github.com/wasmi-labs/wasmi/pull/2184
