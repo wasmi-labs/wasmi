@@ -247,9 +247,10 @@ use self::{
     table::ElementSegment,
 };
 pub use wasmi_core::{
-    CustomFuelCosts,
+    DefaultFuelCosts,
     F32,
     F64,
+    FuelCosts,
     GlobalType,
     Mutability,
     RefType,
