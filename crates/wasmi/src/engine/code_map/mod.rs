@@ -840,13 +840,13 @@ impl UncompiledFuncEntry {
             all(feature = "validate", feature = "compilation-mode") => self.validation.is_some(),
             _ => false,
         };
-        let len_bytes = wasm_bytes.len() as u64;
+        let len_bytes = wasm_bytes.len();
         let compilation_fuel = |costs: &FuelCostsProvider| {
             let validation_fuel = match needs_validation {
-                true => costs.fuel_for_validating_bytes(len_bytes),
+                true => costs.validate_func(len_bytes),
                 false => 0,
             };
-            let translation_fuel = costs.fuel_for_translating_bytes(len_bytes);
+            let translation_fuel = costs.translate_func(len_bytes);
             translation_fuel.saturating_add(validation_fuel)
         };
         if let Some(fuel) = fuel {

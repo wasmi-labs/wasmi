@@ -527,7 +527,7 @@ execution_handler! {
             ip,
             args,
             fuel,
-            |costs| costs.fuel_for_copying_values::<u8>(len as u64),
+            |costs| costs.memory_copy(len),
         );
         dst_bytes.copy_from_slice(src_bytes);
         dispatch!(store, args)
@@ -549,8 +549,7 @@ fn memory_copy_within(
     // These accesses just perform the bounds checks required by the Wasm spec.
     utils::memory_slice(memory, src_index, len).into_control()?;
     utils::memory_slice(memory, dst_index, len).into_control()?;
-    consume_fuel!(store, ip, args, fuel, |costs| costs
-        .fuel_for_copying_values::<u8>(len as u64));
+    consume_fuel!(store, ip, args, fuel, |costs| costs.memory_copy(len));
     memory
         .data_mut()
         .copy_within(src_index..src_index.wrapping_add(len), dst_index);
@@ -589,7 +588,7 @@ execution_handler! {
         let memory = unsafe { instance.load_entity_ptr(memory).as_mut() };
         let fuel = store.inner_mut().fuel_mut();
         let slice = utils::memory_slice_mut(memory, dst, len).into_control()?;
-        consume_fuel!(store, ip, args, fuel, |costs| costs.fuel_for_copying_values::<u8>(len as u64));
+        consume_fuel!(store, ip, args, fuel, |costs| costs.memory_fill(len));
         slice.fill(value);
         dispatch!(store, args)
     }
@@ -640,7 +639,7 @@ execution_handler! {
         else {
             trap!(TrapCode::MemoryOutOfBounds)
         };
-        consume_fuel!(store, ip, args, fuel, |costs| costs.fuel_for_copying_values::<u8>(len as u64));
+        consume_fuel!(store, ip, args, fuel, |costs| costs.memory_init(len));
         memory.copy_from_slice(data);
         dispatch!(store, args)
     }

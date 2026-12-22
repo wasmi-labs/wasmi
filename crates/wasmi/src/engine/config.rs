@@ -1,6 +1,6 @@
 use super::{EnforcedLimits, StackConfig};
 use crate::{
-    CustomFuelCosts,
+    FuelCosts,
     core::FuelCostsProvider,
     engine::{OperatorCost, OperatorCostStrategy},
 };
@@ -442,9 +442,10 @@ impl Config {
     /// - Copying bytes or values in the following Wasm operator executions:
     ///     - `memory.{grow,copy,fill,init}`
     ///     - `table.{grow,copy,fill,init}`
+    /// - Zero-initializing non-parameter locals of called functions.
     ///
     /// This is only relevant when [`Config::consume_fuel`] is enabled.
-    pub fn fuel_cost(&mut self, cost: CustomFuelCosts) -> &mut Self {
+    pub fn fuel_cost(&mut self, cost: impl FuelCosts + Send + Sync + 'static) -> &mut Self {
         self.fuel_costs = FuelCostsProvider::custom(cost);
         self
     }
