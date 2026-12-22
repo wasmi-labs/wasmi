@@ -1,6 +1,6 @@
 #[cfg(doc)]
 use super::InstanceLayout;
-use super::{AnyHandleAndEntity, InstanceEntity, entity::InstanceEntityRepr};
+use super::{AnyHandleAndEntity, InstanceEntity, InstanceEntityRepr};
 use crate::{ElementSegment, Extern, Func, Global, Memory, Module, Table, memory::DataSegment};
 use alloc::boxed::Box;
 use core::mem::MaybeUninit;

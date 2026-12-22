@@ -1,3 +1,4 @@
+pub use self::builder::InstanceEntityBuilder;
 use super::{
     AnyHandleAndEntity,
     DataAddr,
@@ -34,6 +35,8 @@ use core::{
     ptr::{self, NonNull},
 };
 
+mod builder;
+
 /// A module instance entity.
 ///
 /// # Note
@@ -61,7 +64,7 @@ pub struct InstanceEntity {
 /// place `handles` at [`HANDLES_OFFSET`], which is where [`ThinPtr::entry`] reads from.
 #[derive(Debug)]
 #[repr(C)]
-pub(super) struct InstanceEntityRepr<T> {
+struct InstanceEntityRepr<T> {
     header: InstanceEntityHeader,
     handles: [T],
 }
@@ -164,7 +167,7 @@ impl InstanceEntityHeader {
 /// The header is initialized immediately and owns the exports even on early return.
 impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
     /// Allocates the final instance with space for `len_handles` entries.
-    pub(super) fn alloc(layout: InstanceLayout, len_handles: u32) -> Box<Self> {
+    fn alloc(layout: InstanceLayout, len_handles: u32) -> Box<Self> {
         let len = len_handles as usize;
         let header = InstanceEntityHeader {
             len_handles,
@@ -203,22 +206,22 @@ impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
 
     /// Returns the layout shared by all instances of the module.
     #[inline]
-    pub(super) fn layout(&self) -> &InstanceLayout {
+    fn layout(&self) -> &InstanceLayout {
         self.header.layout()
     }
 
     /// Returns the handle slots of the instance under construction.
-    pub(super) fn slots(&self) -> &[MaybeUninit<AnyHandleAndEntity>] {
+    fn slots(&self) -> &[MaybeUninit<AnyHandleAndEntity>] {
         &self.handles
     }
 
     /// Returns exclusive access to the handle slots under construction.
-    pub(super) fn slots_mut(&mut self) -> &mut [MaybeUninit<AnyHandleAndEntity>] {
+    fn slots_mut(&mut self) -> &mut [MaybeUninit<AnyHandleAndEntity>] {
         &mut self.handles
     }
 
     /// Registers an export in the final header.
-    pub(super) fn push_export(&mut self, name: &str, value: Extern) {
+    fn push_export(&mut self, name: &str, value: Extern) {
         if let Some(old) = self.header.exports.get(name) {
             panic!("tried to register {value:?} for name {name} already used by {old:?}")
         }
@@ -248,7 +251,7 @@ impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
     /// # Safety
     ///
     /// Same as for [`Self::assume_init_handles`].
-    pub(super) unsafe fn finish(mut self: Box<Self>) -> Box<InstanceEntity> {
+    unsafe fn finish(mut self: Box<Self>) -> Box<InstanceEntity> {
         self.header.state = InstanceState::Initialized;
         // Safety: guaranteed by the caller.
         unsafe { self.assume_init_handles() }
