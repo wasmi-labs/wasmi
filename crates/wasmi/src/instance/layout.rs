@@ -1,10 +1,8 @@
-#[cfg(doc)]
-use super::entity::InstanceEntityRepr;
 use crate::limits::LimitsError;
 #[cfg(doc)]
-use crate::{ElementSegment, Func, Global, Memory, Table, memory::DataSegment};
+use crate::{ElementSegment, Func, Global, InstanceEntity, Memory, Table, memory::DataSegment};
 
-/// Offsets within [`InstanceEntityRepr::handles`] buffer for various handle types.
+/// Offsets within the [`InstanceEntity`] for various handle types.
 ///
 /// Objects in instances are layout out by-group in the following order:
 ///
@@ -21,17 +19,17 @@ use crate::{ElementSegment, Func, Global, Memory, Table, memory::DataSegment};
 /// - Modules without `data_count` section do not allow to query the addresses of data segments.
 #[derive(Debug, Copy, Clone)]
 pub struct InstanceLayout {
-    /// The start offset within `InstanceEntity::handles` for [`Memory`] handles.
+    /// The start offset within an [`InstanceEntity`] for [`Memory`] handles.
     end_memories: u32,
-    /// The start offset within `InstanceEntity::handles` for [`Global`] handles.
+    /// The start offset within an [`InstanceEntity`] for [`Global`] handles.
     end_globals: u32,
-    /// The start offset within `InstanceEntity::handles` for [`Table`] handles.
+    /// The start offset within an [`InstanceEntity`] for [`Table`] handles.
     end_tables: u32,
-    /// The start offset within `InstanceEntity::handles` for [`Func`] handles.
+    /// The start offset within an [`InstanceEntity`] for [`Func`] handles.
     end_funcs: u32,
-    /// The start offset within `InstanceEntity::handles` for [`ElementSegment`] handles.
+    /// The start offset within an [`InstanceEntity`] for [`ElementSegment`] handles.
     end_elems: u32,
-    /// The start offset within `InstanceEntity::handles` for [`DataSegment`] handles.
+    /// The start offset within an [`InstanceEntity`] for [`DataSegment`] handles.
     ///
     /// This may be `0` if the `data_count` section does not exist.
     end_datas: u32,
@@ -42,7 +40,7 @@ macro_rules! define_addr_types {
         $( pub struct $name:ident(u32) = $ty:ty );* $(;)?
     ) => {
         $(
-            #[doc = concat!("The 32-bit address of a [`", stringify!($ty), "`] within the [`InstanceEntityRepr::handles`] buffer.")]
+            #[doc = concat!("The 32-bit address of a [`", stringify!($ty), "`] within the [`InstanceEntity`].")]
             #[derive(Debug, Copy, Clone)]
             pub struct $name(u32);
 
