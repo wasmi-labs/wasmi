@@ -42,9 +42,18 @@ use core::{
 /// [`InstanceEntityHeader`] instead of behind another pointer. This allows the Wasmi executor
 /// to reach an [`AnyHandleAndEntity`] with a single indirection from its thin `Inst` pointer.
 ///
+/// It is a `#[repr(transparent)]` wrapper around its [`InstanceEntityRepr`].
+#[derive(Debug)]
+#[repr(transparent)]
+pub struct InstanceEntity {
+    repr: InstanceEntityRepr<AnyHandleAndEntity>,
+}
+
+/// The representation of an [`InstanceEntity`], generic over its handle slots.
+///
 /// During construction `T` is `MaybeUninit<AnyHandleAndEntity>` so that handles can be
 /// initialized directly in their final positions. Once all handles have been initialized,
-/// the allocation is converted into an `InstanceEntity<AnyHandleAndEntity>` without copying.
+/// the allocation is converted into an [`InstanceEntity`] without copying.
 ///
 /// The `#[repr(C)]` is important: it puts `header` at offset 0, which is what lets
 /// [`ThinPtr::header`] cast a thin pointer to the allocation into an [`InstanceEntityHeader`].
@@ -52,7 +61,7 @@ use core::{
 /// place `handles` at [`HANDLES_OFFSET`], which is where [`ThinPtr::entry`] reads from.
 #[derive(Debug)]
 #[repr(C)]
-pub struct InstanceEntity<T = AnyHandleAndEntity> {
+pub(super) struct InstanceEntityRepr<T> {
     header: InstanceEntityHeader,
     handles: [T],
 }
@@ -81,7 +90,7 @@ struct InstanceEntityHeader {
 /// `offset_of!` rejects the unsized `handles` field on stable Rust: that is the unstable
 /// `offset_of_slice` feature. Since `[T]` has the alignment of `T`, and so does `[T; 0]`, the
 /// `#[repr(C)]` layout algorithm places both at the very same offset, which makes the sized
-/// twin below yield exactly what `offset_of!(InstanceEntity, handles)` would.
+/// twin below yield exactly what `offset_of!(InstanceEntityRepr<AnyHandleAndEntity>, handles)` would.
 const HANDLES_OFFSET: usize = {
     #[repr(C)]
     struct HandlesOffset {
@@ -133,8 +142,8 @@ fn layout_for_handles(len: usize) -> Layout {
 /// # Note
 ///
 /// Unlike [`HANDLES_OFFSET`], which is derived from a sized twin, this is what `#[repr(C)]`
-/// actually computed for the dynamically sized [`InstanceEntity`].
-fn handles_offset<T>(entity: &InstanceEntity<T>) -> usize {
+/// actually computed for the dynamically sized [`InstanceEntityRepr`].
+fn handles_offset<T>(entity: &InstanceEntityRepr<T>) -> usize {
     (&raw const entity.handles).cast::<u8>().addr() - ptr::from_ref(entity).cast::<u8>().addr()
 }
 
@@ -152,18 +161,16 @@ impl InstanceEntityHeader {
     }
 }
 
-impl<T> InstanceEntity<T> {
+impl<T> InstanceEntityRepr<T> {
     /// Returns the layout shared by all instances of the module.
     #[inline]
-    pub fn layout(&self) -> &InstanceLayout {
+    pub(super) fn layout(&self) -> &InstanceLayout {
         self.header.layout()
     }
 }
 
 /// The header is initialized immediately and owns the exports even on early return.
-pub(super) type UninitInstanceEntity = InstanceEntity<MaybeUninit<AnyHandleAndEntity>>;
-
-impl UninitInstanceEntity {
+impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
     /// Allocates the final instance with space for `len_handles` entries.
     pub(super) fn alloc(layout: InstanceLayout, len_handles: u32) -> Box<Self> {
         let len = len_handles as usize;
@@ -229,9 +236,10 @@ impl UninitInstanceEntity {
     /// corresponding kind according to the instance layout.
     unsafe fn assume_init_handles(self: Box<Self>) -> Box<InstanceEntity> {
         let ptr = Box::into_raw(self) as *mut InstanceEntity;
-        // Safety: both repr(C) types have the same header, tail offset, alignment
-        //         and slice length. MaybeUninit preserves the element layout and
-        //         the caller guarantees that every element is valid.
+        // Safety: `MaybeUninit<T>` has the layout of `T` and `InstanceEntity` is a
+        //         `repr(transparent)` wrapper around `InstanceEntityRepr<AnyHandleAndEntity>`,
+        //         so both have the same header, tail offset, alignment and slice length.
+        //         The caller guarantees that every element is valid.
         unsafe { Box::from_raw(ptr) }
     }
 
@@ -250,7 +258,7 @@ impl UninitInstanceEntity {
 impl InstanceEntity {
     /// Creates a header-only placeholder for a reserved instance handle.
     pub fn new_uninit() -> Box<Self> {
-        let entity = UninitInstanceEntity::alloc(InstanceLayout::uninit(), 0);
+        let entity = InstanceEntityRepr::alloc(InstanceLayout::uninit(), 0);
         // Safety: there are no slots. Keep the logical state uninitialized.
         unsafe { entity.assume_init_handles() }
     }
@@ -258,15 +266,21 @@ impl InstanceEntity {
     /// Returns `true` if the [`InstanceEntity`] has been fully initialized.
     pub fn is_initialized(&self) -> bool {
         matches!(
-            self.header.state,
+            self.repr.header.state,
             InstanceState::Initialized | InstanceState::WarmedUp
         )
+    }
+
+    /// Returns a shared reference to the [`InstanceLayout`] of `self`.
+    #[inline]
+    pub fn layout(&self) -> &InstanceLayout {
+        self.repr.header.layout()
     }
 
     /// Returns the [`AnyHandleAndEntity`] entry for `addr` if any.
     #[inline]
     fn entry(&self, addr: impl Into<u32>) -> Option<&AnyHandleAndEntity> {
-        self.handles.get(addr.into() as usize)
+        self.repr.handles.get(addr.into() as usize)
     }
 
     /// Warms up the entity cache of every handle so that execution never resolves lazily.
@@ -277,20 +291,20 @@ impl InstanceEntity {
     /// [`StoreInner::warmup_instance_funcs`]: crate::store::StoreInner::warmup_instance_funcs
     pub fn warmup(&mut self, store: &mut StoreInner) {
         assert!(
-            !matches!(self.header.state, InstanceState::Uninitialized),
+            !matches!(self.repr.header.state, InstanceState::Uninitialized),
             "must not warm-up the cache of an uninitialized instance",
         );
-        if matches!(self.header.state, InstanceState::WarmedUp) {
+        if matches!(self.repr.header.state, InstanceState::WarmedUp) {
             // Nothing to do as the instance already has warmed-up its cache.
             return;
         }
-        self.header.state = InstanceState::WarmedUp;
-        let layout = self.header.layout;
+        self.repr.header.state = InstanceState::WarmedUp;
+        let layout = self.repr.header.layout;
         macro_rules! warmup {
             ($addr:ident, $handle:ty) => {{
                 let mut index = 0;
                 while let Some(addr) = layout.$addr(index) {
-                    let entry = &mut self.handles[u32::from(addr) as usize];
+                    let entry = &mut self.repr.handles[u32::from(addr) as usize];
                     // Safety: the `InstanceLayout` only yields addresses of its own group.
                     let entry = unsafe { entry.as_typed_mut::<$handle>() };
                     entry.warmup(store);
@@ -305,11 +319,11 @@ impl InstanceEntity {
         warmup!(elem_addr, ElementSegment);
         warmup!(data_addr, DataSegment);
         // initialize `table0`
-        if let Some(addr) = self.header.layout.table_addr(0) {
-            let entry = &self.handles[u32::from(addr) as usize];
+        if let Some(addr) = self.repr.header.layout.table_addr(0) {
+            let entry = &self.repr.handles[u32::from(addr) as usize];
             // Safety: the `InstanceLayout` only yields addresses of its own group.
             let entry = unsafe { entry.as_typed_ref::<Table>() };
-            self.header.table0 = Some(Table0Ptr::new(entry.entity()));
+            self.repr.header.table0 = Some(Table0Ptr::new(entry.entity()));
         }
     }
 
@@ -363,7 +377,7 @@ impl InstanceEntity {
 
     /// Returns the value exported to the given `name` if any.
     pub fn get_export(&self, name: &str) -> Option<Extern> {
-        self.header.exports.get(name).copied()
+        self.repr.header.exports.get(name).copied()
     }
 
     /// Returns an iterator over the exports of the [`Instance`].
@@ -372,7 +386,7 @@ impl InstanceEntity {
     ///
     /// [`Instance`]: super::Instance
     pub fn exports(&self) -> ExportsIter<'_> {
-        ExportsIter::new(self.header.exports.iter())
+        ExportsIter::new(self.repr.header.exports.iter())
     }
 }
 
@@ -383,12 +397,12 @@ impl InstanceEntity {
 impl InstanceEntity {
     /// Returns the trailing `handles` buffer of `self`.
     pub(super) fn handles(&self) -> &[AnyHandleAndEntity] {
-        &self.handles
+        &self.repr.handles
     }
 
     /// Returns the buffer length stored in the header of `self`.
     pub(super) fn len_handles(&self) -> u32 {
-        self.header.len_handles()
+        self.repr.header.len_handles()
     }
 }
 

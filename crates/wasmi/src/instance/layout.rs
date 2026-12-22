@@ -1,8 +1,10 @@
+#[cfg(doc)]
+use super::entity::InstanceEntityRepr;
 use crate::limits::LimitsError;
 #[cfg(doc)]
-use crate::{ElementSegment, Func, Global, InstanceEntity, Memory, Table, memory::DataSegment};
+use crate::{ElementSegment, Func, Global, Memory, Table, memory::DataSegment};
 
-/// Offsets within [`InstanceEntity::handles`] buffer for various handle types.
+/// Offsets within [`InstanceEntityRepr::handles`] buffer for various handle types.
 ///
 /// Objects in instances are layout out by-group in the following order:
 ///
@@ -40,7 +42,7 @@ macro_rules! define_addr_types {
         $( pub struct $name:ident(u32) = $ty:ty );* $(;)?
     ) => {
         $(
-            #[doc = concat!("The 32-bit address of a [`", stringify!($ty), "`] within the [`InstanceEntity::handles`] buffer.")]
+            #[doc = concat!("The 32-bit address of a [`", stringify!($ty), "`] within the [`InstanceEntityRepr::handles`] buffer.")]
             #[derive(Debug, Copy, Clone)]
             pub struct $name(u32);
 

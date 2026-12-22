@@ -1,8 +1,9 @@
 #[cfg(doc)]
 use super::InstanceLayout;
-use super::{AnyHandleAndEntity, InstanceEntity, entity::UninitInstanceEntity};
+use super::{AnyHandleAndEntity, InstanceEntity, entity::InstanceEntityRepr};
 use crate::{ElementSegment, Extern, Func, Global, Memory, Module, Table, memory::DataSegment};
 use alloc::boxed::Box;
+use core::mem::MaybeUninit;
 
 /// An [`InstanceEntity`] under construction.
 ///
@@ -13,7 +14,7 @@ use alloc::boxed::Box;
 /// sequentially and independently of the other groups.
 #[derive(Debug)]
 pub struct InstanceEntityBuilder {
-    entity: Box<UninitInstanceEntity>,
+    entity: Box<InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>>>,
     initialized: InitializedHandles,
 }
 
@@ -78,7 +79,7 @@ impl InstanceEntityBuilder {
     pub fn new(module: &Module) -> Self {
         let layout = *module.instance_layout();
         Self {
-            entity: UninitInstanceEntity::alloc(layout, layout.len_handles()),
+            entity: InstanceEntityRepr::alloc(layout, layout.len_handles()),
             initialized: InitializedHandles::default(),
         }
     }
