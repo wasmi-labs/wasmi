@@ -407,12 +407,12 @@ impl FuncTranslator {
             len_params <= len_locals,
             "function parameters are registered as locals: #params = {len_params}, #locals = {len_locals}",
         );
-        let len_zeroed_locals = (len_locals - len_params) as u32;
+        let len_zeroed_locals = len_locals - len_params;
         let fuel_used = self
             .engine
             .config()
             .get_fuel_costs()
-            .fuel_for_zeroed_locals(len_zeroed_locals);
+            .zero_locals(len_zeroed_locals);
         self.instrs.bump_fuel_consumption_by(fuel_pos, fuel_used)?;
         Ok(())
     }
