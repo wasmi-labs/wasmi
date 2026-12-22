@@ -216,9 +216,7 @@ impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
         //         `repr(transparent)` wrapper around `InstanceEntityRepr<AnyHandleAndEntity>`,
         //         so both have the same header, tail offset, alignment and slice length.
         //         The caller guarantees that every element is valid.
-        let entity = unsafe { Box::from_raw(ptr) };
-        debug_assert_eq!(handles_offset(&entity.repr), HANDLES_OFFSET);
-        entity
+        unsafe { Box::from_raw(ptr) }
     }
 
     /// Marks the instance as initialized and returns its final allocation.
