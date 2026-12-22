@@ -228,7 +228,7 @@ impl Memory {
                 .expect("additional size is within [min, max) page bounds");
             let additional_bytes = usize::try_from(additional_bytes).unwrap_or(usize::MAX);
             if let Err(FuelError::OutOfFuel { required_fuel }) =
-                fuel.consume_fuel_if(|costs| costs.copy_bytes(additional_bytes))
+                fuel.consume_fuel_if(|costs| costs.memory_grow(additional_bytes))
             {
                 return notify_limiter(limiter, MemoryError::OutOfFuel { required_fuel });
             }

@@ -189,7 +189,7 @@ impl Table {
             return notify_limiter(limiter, TableError::GrowOutOfBounds);
         }
         if let Some(fuel) = fuel {
-            match fuel.consume_fuel(|costs| costs.copy_references(delta_size)) {
+            match fuel.consume_fuel(|costs| costs.table_grow(delta_size)) {
                 Ok(_) | Err(FuelError::FuelMeteringDisabled) => {}
                 Err(FuelError::OutOfFuel { required_fuel }) => {
                     return notify_limiter(limiter, TableError::OutOfFuel { required_fuel });
@@ -295,7 +295,7 @@ impl Table {
             return Ok(());
         }
         if let Some(fuel) = fuel {
-            fuel.consume_fuel_if(|costs| costs.copy_references(len_size))?;
+            fuel.consume_fuel_if(|costs| costs.table_init(len_size))?;
         }
         // Perform the actual table initialization.
         dst_items.copy_from_slice(src_items);
@@ -342,7 +342,7 @@ impl Table {
             .and_then(|items| items.get(..len_size))
             .ok_or(TableError::CopyOutOfBounds)?;
         if let Some(fuel) = fuel {
-            fuel.consume_fuel_if(|costs| costs.copy_references(len_size))?;
+            fuel.consume_fuel_if(|costs| costs.table_copy(len_size))?;
         }
         // Finally, copy elements in-place for the table.
         dst_items.copy_from_slice(src_items);
@@ -378,7 +378,7 @@ impl Table {
             return Err(TableError::CopyOutOfBounds);
         };
         if let Some(fuel) = fuel {
-            fuel.consume_fuel_if(|costs| costs.copy_references(len_size))?;
+            fuel.consume_fuel_if(|costs| costs.table_copy(len_size))?;
         }
         // Finally, copy elements in-place for the table.
         self.elements
@@ -444,7 +444,7 @@ impl Table {
             .and_then(|elements| elements.get_mut(..len_size))
             .ok_or(TableError::FillOutOfBounds)?;
         if let Some(fuel) = fuel {
-            fuel.consume_fuel_if(|costs| costs.copy_references(len_size))?;
+            fuel.consume_fuel_if(|costs| costs.table_fill(len_size))?;
         }
         dst.fill(val);
         Ok(())

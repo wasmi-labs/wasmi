@@ -7,23 +7,46 @@ use core::{
 
 /// Fuel costs of Wasm operations whose cost depends on their input size.
 ///
+/// [`DefaultFuelCosts`] provides Wasmi's defaults.
+///
 /// # Note
 ///
-/// Implementations should saturate instead of panicking on overflow.
+/// - Only Wasm instructions and lazy compilation are charged. Host-side calls such as
+///   `Memory::grow` or `Table::fill` are not.
+/// - Implementations should saturate on overflow. A panic propagates out of the Wasm
+///   call or compilation that charged the fuel.
 pub trait FuelCosts {
-    /// Fuel costs for copying `len` bytes in a linear memory.
-    fn copy_bytes(&self, len: usize) -> u64;
+    /// Fuel for `memory.grow` adding `len` bytes.
+    fn memory_grow(&self, len: usize) -> u64;
 
-    /// Fuel costs for copying `len` references in a table.
-    fn copy_references(&self, len: usize) -> u64;
+    /// Fuel for `memory.copy` of `len` bytes.
+    fn memory_copy(&self, len: usize) -> u64;
 
-    /// Fuel costs for translating a Wasm function with `len` operator bytes.
+    /// Fuel for `memory.fill` of `len` bytes.
+    fn memory_fill(&self, len: usize) -> u64;
+
+    /// Fuel for `memory.init` of `len` bytes.
+    fn memory_init(&self, len: usize) -> u64;
+
+    /// Fuel for `table.grow` adding `len` elements.
+    fn table_grow(&self, len: usize) -> u64;
+
+    /// Fuel for `table.copy` of `len` elements.
+    fn table_copy(&self, len: usize) -> u64;
+
+    /// Fuel for `table.fill` of `len` elements.
+    fn table_fill(&self, len: usize) -> u64;
+
+    /// Fuel for `table.init` of `len` elements.
+    fn table_init(&self, len: usize) -> u64;
+
+    /// Fuel for translating a function body of `len` bytes to Wasmi IR.
     fn translate_func(&self, len: usize) -> u64;
 
-    /// Fuel costs for validating a Wasm function with `len` operator bytes.
+    /// Fuel for validating a function body of `len` bytes.
     fn validate_func(&self, len: usize) -> u64;
 
-    /// Fuel costs for zero-initializing `len` non-parameter locals when calling a function.
+    /// Fuel for zero-initializing `len` non-parameter locals, charged on every call.
     fn zero_locals(&self, len: usize) -> u64;
 }
 
@@ -32,16 +55,28 @@ pub trait FuelCosts {
 pub struct DefaultFuelCosts;
 
 impl DefaultFuelCosts {
+    /// Bytes copied per unit of fuel.
+    ///
+    /// This `memcpy` cost is the baseline that the other costs were benchmarked against.
+    const BYTES_PER_FUEL: u64 = 64;
+
+    /// Size of a table element in bytes.
+    const BYTES_PER_REF: u64 = size_of::<RawRef>() as u64;
+
+    /// Size of a local in bytes, i.e. one 8-byte cell.
+    const BYTES_PER_LOCAL: u64 = 8;
+
+    /// Translating one byte costs as much as copying this many bytes on average (benchmarked).
+    const TRANSLATION_FACTOR: u64 = 448; // = 7 fuel per byte
+
+    /// Validating one byte costs as much as copying this many bytes on average (benchmarked).
+    const VALIDATION_FACTOR: u64 = 128; // = 2 fuel per byte
+
     /// Returns the fuel for copying `len` items of `item_size` bytes each, rounded up.
     fn copy_items(len: usize, item_size: u64) -> u64 {
-        /// Bytes copied per unit of fuel.
-        ///
-        /// This `memcpy` cost is the baseline that the other costs were benchmarked against.
-        const BYTES_PER_FUEL: u64 = 64;
-
         usize_to_u64_sat(len)
             .saturating_mul(item_size)
-            .div_ceil(BYTES_PER_FUEL)
+            .div_ceil(Self::BYTES_PER_FUEL)
     }
 }
 
@@ -52,36 +87,58 @@ fn usize_to_u64_sat(len: usize) -> u64 {
 
 impl FuelCosts for DefaultFuelCosts {
     #[inline]
-    fn copy_bytes(&self, len: usize) -> u64 {
+    fn memory_grow(&self, len: usize) -> u64 {
         Self::copy_items(len, 1)
     }
 
     #[inline]
-    fn copy_references(&self, len: usize) -> u64 {
-        /// Size of a table reference in bytes.
-        const BYTES_PER_REF: u64 = size_of::<RawRef>() as u64;
-        Self::copy_items(len, BYTES_PER_REF)
+    fn memory_copy(&self, len: usize) -> u64 {
+        Self::copy_items(len, 1)
+    }
+
+    #[inline]
+    fn memory_fill(&self, len: usize) -> u64 {
+        Self::copy_items(len, 1)
+    }
+
+    #[inline]
+    fn memory_init(&self, len: usize) -> u64 {
+        Self::copy_items(len, 1)
+    }
+
+    #[inline]
+    fn table_grow(&self, len: usize) -> u64 {
+        Self::copy_items(len, Self::BYTES_PER_REF)
+    }
+
+    #[inline]
+    fn table_copy(&self, len: usize) -> u64 {
+        Self::copy_items(len, Self::BYTES_PER_REF)
+    }
+
+    #[inline]
+    fn table_fill(&self, len: usize) -> u64 {
+        Self::copy_items(len, Self::BYTES_PER_REF)
+    }
+
+    #[inline]
+    fn table_init(&self, len: usize) -> u64 {
+        Self::copy_items(len, Self::BYTES_PER_REF)
     }
 
     #[inline]
     fn translate_func(&self, len: usize) -> u64 {
-        /// Translating one byte costs as much as copying this many bytes on average (benchmarked).
-        const TRANSLATION_FACTOR: u64 = 448; // = 7 fuel per byte
-        Self::copy_items(len, TRANSLATION_FACTOR)
+        Self::copy_items(len, Self::TRANSLATION_FACTOR)
     }
 
     #[inline]
     fn validate_func(&self, len: usize) -> u64 {
-        /// Validating one byte costs as much as copying this many bytes on average (benchmarked).
-        const VALIDATION_FACTOR: u64 = 128; // = 2 fuel per byte
-        Self::copy_items(len, VALIDATION_FACTOR)
+        Self::copy_items(len, Self::VALIDATION_FACTOR)
     }
 
     #[inline]
     fn zero_locals(&self, len: usize) -> u64 {
-        /// Size of a local in bytes, i.e. one 8-byte cell.
-        const BYTES_PER_LOCAL: u64 = 8;
-        Self::copy_items(len, BYTES_PER_LOCAL)
+        Self::copy_items(len, Self::BYTES_PER_LOCAL)
     }
 }
 
@@ -116,14 +173,44 @@ impl FuelCostsProvider {
         }
     }
 
-    /// Forwards to [`FuelCosts::copy_bytes`].
-    pub fn copy_bytes(&self, len: usize) -> u64 {
-        self.costs().copy_bytes(len)
+    /// Forwards to [`FuelCosts::memory_grow`].
+    pub fn memory_grow(&self, len: usize) -> u64 {
+        self.costs().memory_grow(len)
     }
 
-    /// Forwards to [`FuelCosts::copy_references`].
-    pub fn copy_references(&self, len: usize) -> u64 {
-        self.costs().copy_references(len)
+    /// Forwards to [`FuelCosts::memory_copy`].
+    pub fn memory_copy(&self, len: usize) -> u64 {
+        self.costs().memory_copy(len)
+    }
+
+    /// Forwards to [`FuelCosts::memory_fill`].
+    pub fn memory_fill(&self, len: usize) -> u64 {
+        self.costs().memory_fill(len)
+    }
+
+    /// Forwards to [`FuelCosts::memory_init`].
+    pub fn memory_init(&self, len: usize) -> u64 {
+        self.costs().memory_init(len)
+    }
+
+    /// Forwards to [`FuelCosts::table_grow`].
+    pub fn table_grow(&self, len: usize) -> u64 {
+        self.costs().table_grow(len)
+    }
+
+    /// Forwards to [`FuelCosts::table_copy`].
+    pub fn table_copy(&self, len: usize) -> u64 {
+        self.costs().table_copy(len)
+    }
+
+    /// Forwards to [`FuelCosts::table_fill`].
+    pub fn table_fill(&self, len: usize) -> u64 {
+        self.costs().table_fill(len)
+    }
+
+    /// Forwards to [`FuelCosts::table_init`].
+    pub fn table_init(&self, len: usize) -> u64 {
+        self.costs().table_init(len)
     }
 
     /// Forwards to [`FuelCosts::translate_func`].
