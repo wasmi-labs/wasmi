@@ -204,30 +204,6 @@ impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
         entity
     }
 
-    /// Returns the layout shared by all instances of the module.
-    #[inline]
-    fn layout(&self) -> &InstanceLayout {
-        self.header.layout()
-    }
-
-    /// Returns the handle slots of the instance under construction.
-    fn slots(&self) -> &[MaybeUninit<AnyHandleAndEntity>] {
-        &self.handles
-    }
-
-    /// Returns exclusive access to the handle slots under construction.
-    fn slots_mut(&mut self) -> &mut [MaybeUninit<AnyHandleAndEntity>] {
-        &mut self.handles
-    }
-
-    /// Registers an export in the final header.
-    fn push_export(&mut self, name: &str, value: Extern) {
-        if let Some(old) = self.header.exports.get(name) {
-            panic!("tried to register {value:?} for name {name} already used by {old:?}")
-        }
-        self.header.exports.insert(name.into(), value);
-    }
-
     /// Converts the allocation into an [`InstanceEntity`] without copying
     /// its handles or changing its [`InstanceState`].
     ///

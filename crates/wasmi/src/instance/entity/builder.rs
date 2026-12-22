@@ -41,7 +41,11 @@ impl InstanceEntityBuilder {
 
     /// Registers a named export in the instance header.
     pub fn push_export(&mut self, name: &str, value: Extern) {
-        self.entity.push_export(name, value);
+        let exports = &mut self.entity.header.exports;
+        if let Some(old) = exports.get(name) {
+            panic!("tried to register {value:?} for name {name} already used by {old:?}")
+        }
+        exports.insert(name.into(), value);
     }
 
     /// Finishes construction of the [`InstanceEntity`].
@@ -50,7 +54,7 @@ impl InstanceEntityBuilder {
     ///
     /// If any handle group has not been fully initialized.
     pub fn finish(self) -> Box<InstanceEntity> {
-        let layout = self.entity.layout();
+        let layout = self.entity.header.layout();
         let counts = self.initialized;
         assert_eq!(counts.memories, layout.len_memories());
         assert_eq!(counts.globals, layout.len_globals());
@@ -74,9 +78,9 @@ macro_rules! impl_push_handles {
             #[doc = concat!("Appends a [`", stringify!($ty), "`] to its group.")]
             pub fn $push(&mut self, handle: $ty) {
                 let index = self.initialized.$count;
-                let addr = self.entity.layout().$addr(index)
+                let addr = self.entity.header.layout().$addr(index)
                     .expect(concat!("too many ", stringify!($ty), " handles"));
-                self.entity.slots_mut()[u32::from(addr) as usize]
+                self.entity.handles[u32::from(addr) as usize]
                     .write(AnyHandleAndEntity::new(handle.into()));
                 self.initialized.$count += 1;
             }
@@ -112,9 +116,9 @@ macro_rules! impl_get_handles {
                     "missing {} at index: {index}",
                     stringify!($ty),
                 );
-                let addr = self.entity.layout().$addr(index)
+                let addr = self.entity.header.layout().$addr(index)
                     .expect("invalid instance handle index");
-                let slot = &self.entity.slots()[u32::from(addr) as usize];
+                let slot = &self.entity.handles[u32::from(addr) as usize];
                 // Safety: the paired push method writes a handle of this type at
                 //         this address before advancing the initialized prefix.
                 unsafe { slot.assume_init_ref().as_typed_ref::<$ty>().handle() }
