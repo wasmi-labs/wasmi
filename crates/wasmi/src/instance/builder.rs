@@ -30,13 +30,10 @@ struct InitializedHandles {
     datas: u32,
 }
 
-// Note: each handle type must be paired with its corresponding
-//       initialization counter and InstanceLayout address method.
-//       The safety of the generated getters and `finish` relies on this.
-macro_rules! impl_handles {
+macro_rules! impl_push_handles {
     (
         $(
-            $ty:ident => $count:ident, $addr:ident, $push:ident $(, $get:ident)?;
+            fn $push:ident(&mut self, handle: $ty:ident) { count: $count:ident, addr: $addr:ident }
         )*
     ) => {
         $(
@@ -49,27 +46,35 @@ macro_rules! impl_handles {
                     .write(AnyHandleAndEntity::new(handle.into()));
                 self.initialized.$count += 1;
             }
+        )*
+    };
+}
 
-            $(
-                #[doc = concat!("Returns the [`", stringify!($ty), "`] at `index`.")]
-                #[doc = ""]
-                #[doc = "# Panics"]
-                #[doc = ""]
-                #[doc = "If the handle at `index` has not been initialized."]
-                pub fn $get(&self, index: u32) -> $ty {
-                    assert!(
-                        index < self.initialized.$count,
-                        "missing {} at index: {index}",
-                        stringify!($ty),
-                    );
-                    let addr = self.entity.layout().$addr(index)
-                        .expect("invalid instance handle index");
-                    let slot = &self.entity.slots()[u32::from(addr) as usize];
-                    // Safety: the paired push method writes a handle of this type at
-                    //         this address before advancing the initialized prefix.
-                    unsafe { slot.assume_init_ref().as_typed_ref::<$ty>().handle() }
-                }
-            )?
+macro_rules! impl_get_handles {
+    (
+        $(
+            fn $get:ident(&self) -> $ty:ident { count: $count:ident, addr: $addr:ident }
+        )*
+    ) => {
+        $(
+            #[doc = concat!("Returns the [`", stringify!($ty), "`] at `index`.")]
+            #[doc = ""]
+            #[doc = "# Panics"]
+            #[doc = ""]
+            #[doc = "If the handle at `index` has not been initialized."]
+            pub fn $get(&self, index: u32) -> $ty {
+                assert!(
+                    index < self.initialized.$count,
+                    "missing {} at index: {index}",
+                    stringify!($ty),
+                );
+                let addr = self.entity.layout().$addr(index)
+                    .expect("invalid instance handle index");
+                let slot = &self.entity.slots()[u32::from(addr) as usize];
+                // Safety: the paired push method writes a handle of this type at
+                //         this address before advancing the initialized prefix.
+                unsafe { slot.assume_init_ref().as_typed_ref::<$ty>().handle() }
+            }
         )*
     };
 }
@@ -84,13 +89,20 @@ impl InstanceEntityBuilder {
         }
     }
 
-    impl_handles! {
-        Memory => memories, memory_addr, push_memory, get_memory;
-        Global => globals, global_addr, push_global, get_global;
-        Table => tables, table_addr, push_table, get_table;
-        Func => funcs, func_addr, push_func, get_func;
-        ElementSegment => elems, elem_addr, push_element_segment;
-        DataSegment => datas, data_addr, push_data_segment;
+    impl_push_handles! {
+        fn push_memory(&mut self, handle: Memory) { count: memories, addr: memory_addr }
+        fn push_global(&mut self, handle: Global) { count: globals, addr: global_addr }
+        fn push_table(&mut self, handle: Table) { count: tables, addr: table_addr }
+        fn push_func(&mut self, handle: Func) { count: funcs, addr: func_addr }
+        fn push_element_segment(&mut self, handle: ElementSegment) { count: elems, addr: elem_addr }
+        fn push_data_segment(&mut self, handle: DataSegment) { count: datas, addr: data_addr }
+    }
+
+    impl_get_handles! {
+        fn get_memory(&self) -> Memory { count: memories, addr: memory_addr }
+        fn get_global(&self) -> Global { count: globals, addr: global_addr }
+        fn get_table(&self) -> Table { count: tables, addr: table_addr }
+        fn get_func(&self) -> Func { count: funcs, addr: func_addr }
     }
 
     /// Registers a named export in the instance header.
