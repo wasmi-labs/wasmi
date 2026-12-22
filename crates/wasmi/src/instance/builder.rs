@@ -18,8 +18,7 @@ pub struct InstanceEntityBuilder {
     initialized: InitializedHandles,
 }
 
-/// Each counter describes an initialized prefix of its group in the instance layout.
-/// Only the corresponding typed push method can extend that prefix.
+/// The number of initialized items per entity type in the instance layout.
 #[derive(Debug, Default)]
 struct InitializedHandles {
     memories: u32,
