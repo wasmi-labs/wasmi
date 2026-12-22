@@ -1,3 +1,4 @@
+use crate::RawRef;
 use alloc::sync::Arc;
 use core::{
     error::Error,
@@ -30,6 +31,13 @@ pub trait FuelCosts {
 #[derive(Debug, Default, Copy, Clone)]
 pub struct DefaultFuelCosts;
 
+impl DefaultFuelCosts {
+    /// Bytes copied per unit of fuel.
+    ///
+    /// This `memcpy` cost is the baseline that the other costs were benchmarked against.
+    const BYTES_PER_FUEL: u64 = 64;
+}
+
 /// Converts `len` to `u64`, saturating on overflow.
 fn len_to_u64(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
@@ -38,28 +46,35 @@ fn len_to_u64(len: usize) -> u64 {
 impl FuelCosts for DefaultFuelCosts {
     #[inline]
     fn copy_bytes(&self, len: usize) -> u64 {
-        len_to_u64(len) / 64
+        len_to_u64(len) / Self::BYTES_PER_FUEL
     }
 
     #[inline]
     fn copy_references(&self, len: usize) -> u64 {
-        // Each reference is 4 bytes.
-        len_to_u64(len).saturating_mul(4) / 64
+        /// Size of a table reference in bytes.
+        const BYTES_PER_REF: u64 = size_of::<RawRef>() as u64;
+        len_to_u64(len).saturating_mul(BYTES_PER_REF) / Self::BYTES_PER_FUEL
     }
 
     #[inline]
     fn translate_func(&self, len: usize) -> u64 {
-        len_to_u64(len).saturating_mul(7)
+        /// Fuel per translated byte, benchmarked relative to `BYTES_PER_FUEL`.
+        const TRANSLATION_FACTOR: u64 = 7;
+        len_to_u64(len).saturating_mul(TRANSLATION_FACTOR)
     }
 
     #[inline]
     fn validate_func(&self, len: usize) -> u64 {
-        len_to_u64(len).saturating_mul(2)
+        /// Fuel per validated byte, benchmarked relative to `BYTES_PER_FUEL`.
+        const VALIDATION_FACTOR: u64 = 2;
+        len_to_u64(len).saturating_mul(VALIDATION_FACTOR)
     }
 
     #[inline]
     fn zero_locals(&self, len: usize) -> u64 {
-        len_to_u64(len).div_ceil(8)
+        /// Locals zero-initialized per unit of fuel.
+        const LOCALS_PER_FUEL: u64 = 8;
+        len_to_u64(len).div_ceil(LOCALS_PER_FUEL)
     }
 }
 
