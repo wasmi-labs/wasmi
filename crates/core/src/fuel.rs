@@ -5,68 +5,62 @@ use core::{
     mem,
 };
 
-/// Fuel costs for Wasmi IR instructions.
+/// Fuel costs of Wasm operations whose cost depends on their input size.
+///
+/// # Note
+///
+/// Implementations should saturate instead of panicking on overflow.
 pub trait FuelCosts {
-    /// Returns the amount of bytes that can be copied for a single unit of fuel.
-    fn bytes_copied_per_fuel(&self) -> u32;
+    /// Fuel costs for copying `len` bytes in a linear memory.
+    fn copy_bytes(&self, len: usize) -> u64;
 
-    /// Returns the amount of fuel required to translate one byte from Wasm bytecode to Wasmi IR.
-    fn fuel_per_bytes_translated(&self) -> u32;
+    /// Fuel costs for copying `len` references in a table.
+    fn copy_references(&self, len: usize) -> u64;
 
-    /// Returns the amount of fuel required to validate one byte of Wasm bytecode.
-    fn fuel_per_bytes_validated(&self) -> u32;
+    /// Fuel costs for translating a Wasm function with `len` operator bytes.
+    fn translate_func(&self, len: usize) -> u64;
 
-    /// Returns the amount of fuel required to zero-initialize `len_locals` non-parameter Wasm locals when calling a function.
-    fn fuel_for_zeroed_locals(&self, len_locals: u32) -> u32 {
-        len_locals.div_ceil(8)
-    }
+    /// Fuel costs for validating a Wasm function with `len` operator bytes.
+    fn validate_func(&self, len: usize) -> u64;
+
+    /// Fuel costs for zero-initializing `len` non-parameter locals when calling a function.
+    fn zero_locals(&self, len: usize) -> u64;
 }
 
-/// Implementation of default [`FuelCostsProvider`].
-struct DefaultFuelCosts;
+/// Wasmi's default [`FuelCosts`].
+#[derive(Debug, Default, Copy, Clone)]
+pub struct DefaultFuelCosts;
+
+/// Converts `len` to `u64`, saturating on overflow.
+fn len_to_u64(len: usize) -> u64 {
+    u64::try_from(len).unwrap_or(u64::MAX)
+}
 
 impl FuelCosts for DefaultFuelCosts {
     #[inline]
-    fn bytes_copied_per_fuel(&self) -> u32 {
-        64
+    fn copy_bytes(&self, len: usize) -> u64 {
+        len_to_u64(len) / 64
     }
 
     #[inline]
-    fn fuel_per_bytes_translated(&self) -> u32 {
-        7
+    fn copy_references(&self, len: usize) -> u64 {
+        // Each reference is 4 bytes.
+        len_to_u64(len).saturating_mul(4) / 64
     }
 
     #[inline]
-    fn fuel_per_bytes_validated(&self) -> u32 {
-        2
-    }
-}
-
-/// Custom fuel costs for dynamic fuel metering.
-#[derive(Debug, Copy, Clone)]
-pub struct CustomFuelCosts {
-    /// The amount of bytes that can be copied for a single unit of fuel.
-    pub bytes_copied_per_fuel: u32,
-    /// The amount of fuel required to translate one byte from Wasm bytecode to Wasmi IR.
-    pub fuel_per_bytes_translated: u32,
-    /// The amount of fuel required to validate one byte of Wasm bytecode.
-    pub fuel_per_bytes_validated: u32,
-}
-
-impl FuelCosts for CustomFuelCosts {
-    #[inline]
-    fn bytes_copied_per_fuel(&self) -> u32 {
-        self.bytes_copied_per_fuel
+    fn translate_func(&self, len: usize) -> u64 {
+        len_to_u64(len).saturating_mul(7)
     }
 
     #[inline]
-    fn fuel_per_bytes_translated(&self) -> u32 {
-        self.fuel_per_bytes_translated
+    fn validate_func(&self, len: usize) -> u64 {
+        len_to_u64(len).saturating_mul(2)
     }
 
     #[inline]
-    fn fuel_per_bytes_validated(&self) -> u32 {
-        self.fuel_per_bytes_validated
+    fn zero_locals(&self, len: usize) -> u64 {
+        len_to_u64(len).div_ceil(8)
     }
 }
 
