@@ -164,7 +164,6 @@ impl InstanceEntityHeader {
     }
 }
 
-/// The header is initialized immediately and owns the exports even on early return.
 impl InstanceEntityRepr<MaybeUninit<AnyHandleAndEntity>> {
     /// Allocates the final instance with space for `len_handles` entries.
     fn alloc(layout: InstanceLayout, len_handles: u32) -> Box<Self> {
