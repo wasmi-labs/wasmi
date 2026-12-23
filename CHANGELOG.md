@@ -34,6 +34,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
     With `StoreLimits::trap_on_grow_failure` such growth now traps instead of returning -1.
   - Without a declared maximum, `maximum` is the index type's maximum instead of `None`.
   - `{memory,table}_grow_failed` are no longer called if creating a memory or table fails.
+  - `{memory,table}_grow_failed` now take their error by value.
+  - `ResourceLimiter::{instances,tables,memories}` now default to 10,000.
+  - 32-bit memories with 1-byte pages can no longer be created or grown to `u32::MAX` bytes or more.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
