@@ -87,15 +87,7 @@ impl Memory {
             return Err(MemoryError::ResourceLimiterDeniedAllocation);
         }
 
-        let bytes = match make_buffer(min_size) {
-            Ok(buffer) => buffer,
-            Err(error) => {
-                if let Some(limiter) = limiter.as_resource_limiter() {
-                    limiter.memory_grow_failed(&error)?;
-                }
-                return Err(error);
-            }
-        };
+        let bytes = make_buffer(min_size)?;
         Ok(Self { bytes, memory_type })
     }
 

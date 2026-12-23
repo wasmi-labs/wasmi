@@ -46,11 +46,7 @@ impl Table {
         }
         let mut elements = Vec::new();
         if elements.try_reserve(min_size).is_err() {
-            let error = TableError::OutOfSystemMemory;
-            if let Some(limiter) = limiter.as_resource_limiter() {
-                limiter.table_grow_failed(&error)?;
-            }
-            return Err(error);
+            return Err(TableError::OutOfSystemMemory);
         };
         elements.extend(iter::repeat_n::<RawRef>(init.raw(), min_size));
         Ok(Self { ty, elements })
