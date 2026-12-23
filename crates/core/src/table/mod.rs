@@ -9,7 +9,7 @@ pub use self::{
     raw::{RawRef, TypedRawRef},
     ty::{RefType, TableType},
 };
-use crate::{Fuel, FuelError, ResourceLimiterRef};
+use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
 use alloc::vec::Vec;
 use core::{cmp, iter};
 
@@ -68,6 +68,19 @@ impl Table {
     fn clipped_maximum(ty: TableType) -> Option<usize> {
         ty.maximum()
             .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
+    }
+
+    /// Returns the maximum size of a table of type `ty`.
+    ///
+    /// Without a declared maximum this is the maximum size allowed by the index type.
+    /// Returns `None` if the size overflows `usize`.
+    fn effective_maximum(ty: TableType) -> Option<usize> {
+        let allowed_maximum = match ty.index_ty() {
+            IndexType::I32 => u64::from(u32::MAX),
+            IndexType::I64 => u64::MAX,
+        };
+        let maximum = ty.maximum().unwrap_or(allowed_maximum);
+        usize::try_from(maximum).ok()
     }
 
     /// Returns the resizable limits of the table.

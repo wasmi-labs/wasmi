@@ -21,7 +21,7 @@ pub use self::{
     error::MemoryError,
     ty::{MemoryType, MemoryTypeBuilder},
 };
-use crate::{Fuel, FuelError, ResourceLimiterRef};
+use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
 use core::ops::Range;
 
 #[cfg(feature = "simd")]
@@ -155,6 +155,27 @@ impl Memory {
         memory_type
             .maximum_size_in_bytes()
             .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
+    }
+
+    /// Returns the maximum size in bytes of a linear memory of type `memory_type`.
+    ///
+    /// Without a declared maximum this is the maximum size allowed by the index type.
+    /// Returns `None` if the size overflows `u64` or `usize`.
+    fn effective_maximum_byte_size(memory_type: MemoryType) -> Option<usize> {
+        let page_size = u64::from(memory_type.page_size());
+        let maximum = match memory_type.maximum() {
+            Some(maximum) => maximum.checked_mul(page_size)?,
+            None => {
+                let minimum = memory_type.minimum().checked_mul(page_size)?;
+                let index_max = match memory_type.index_ty() {
+                    // At most `2^32` bytes and `u32::MAX` pages.
+                    IndexType::I32 => (1 << 32).min(u64::from(u32::MAX) * page_size),
+                    IndexType::I64 => 0_u64.wrapping_sub(page_size),
+                };
+                minimum.max(index_max)
+            }
+        };
+        usize::try_from(maximum).ok()
     }
 
     /// Grows the linear memory by the given amount of new pages.
