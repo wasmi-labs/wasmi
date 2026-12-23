@@ -27,6 +27,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Redesigned the `FuelCosts` trait and made it public so users can customize dynamic fuel costs. [#2191]
   - `Config::fuel_cost` now takes `impl FuelCosts` and `DefaultFuelCosts` provides Wasmi's defaults.
   - Removed `CustomFuelCosts`.
+- `ResourceLimiter::{memory,table}_growing` are now also called when growing by 0.
+    - Returning `Ok(false)` from a `ResourceLimiter` allows to deny growths by 0.
+    - This mirrors Wasmtime and lets embedders observe every successful grow.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
