@@ -118,7 +118,7 @@ pub trait ResourceLimiter {
     /// # Errors
     ///
     /// To signal to the caller that `memory.grow` failure should panic.
-    fn memory_grow_failed(&mut self, _error: &MemoryError) -> Result<(), LimiterError> {
+    fn memory_grow_failed(&mut self, _error: MemoryError) -> Result<(), LimiterError> {
         Ok(())
     }
 
@@ -128,7 +128,7 @@ pub trait ResourceLimiter {
     /// # Errors
     ///
     /// To signal to the caller that `table.grow` failure should panic.
-    fn table_grow_failed(&mut self, _error: &TableError) -> Result<(), LimiterError> {
+    fn table_grow_failed(&mut self, _error: TableError) -> Result<(), LimiterError> {
         Ok(())
     }
 

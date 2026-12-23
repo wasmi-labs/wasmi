@@ -151,7 +151,7 @@ impl Table {
         let notify_limiter =
             |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {
                 if let Some(limiter) = limiter.as_resource_limiter() {
-                    limiter.table_grow_failed(&error)?;
+                    limiter.table_grow_failed(error)?;
                 }
                 Err(error)
             };
