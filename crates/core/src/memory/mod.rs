@@ -79,7 +79,7 @@ impl Memory {
         let Ok(min_size) = usize::try_from(min_size) else {
             return Err(MemoryError::MinimumSizeOverflow);
         };
-        let max_size = Self::clipped_maximum_size_in_bytes(memory_type);
+        let max_size = Self::effective_maximum_byte_size(memory_type);
 
         if let Some(limiter) = limiter.as_resource_limiter()
             && !limiter.memory_growing(0, min_size, max_size)?
@@ -203,21 +203,17 @@ impl Memory {
         }
 
         let current_byte_size = self.size_in_bytes() as usize;
-        let maximum_byte_size = Self::clipped_maximum_size_in_bytes(self.memory_type);
+        let maximum_byte_size = Self::effective_maximum_byte_size(self.memory_type);
         let current_size = self.size();
-        let Some(desired_size) = current_size.checked_add(additional) else {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        };
-        if u128::from(desired_size) > self.memory_type.absolute_max() {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        }
-        let bytes_per_page = u64::from(self.memory_type.page_size());
-        let Some(desired_byte_size) = desired_size.checked_mul(bytes_per_page) else {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        };
-        let Ok(desired_byte_size) = usize::try_from(desired_byte_size) else {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        };
+        let bytes_per_page = 1_usize << self.memory_type.page_size_log2();
+        // Saturate at the largest page-aligned `usize` instead of failing early,
+        // so that the `ResourceLimiter` is told about oversized requests, too.
+        let absolute_max = 0_usize.wrapping_sub(bytes_per_page);
+        let desired_byte_size = usize::try_from(additional)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(bytes_per_page)
+            .saturating_add(current_byte_size)
+            .min(absolute_max);
 
         // The `ResourceLimiter` gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter() {
@@ -231,10 +227,10 @@ impl Memory {
             // The `ResourceLimiter` has already had a chance to reject this.
             return Ok(current_size);
         }
-        // Growing past the declared maximum always fails, but the `ResourceLimiter` is told,
+        // Growing past the maximum always fails, but the `ResourceLimiter` is told,
         // as it is for tables.
-        if let Some(maximum_size) = self.memory_type.maximum()
-            && desired_size > maximum_size
+        if let Some(maximum_byte_size) = maximum_byte_size
+            && desired_byte_size > maximum_byte_size
         {
             return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
         }
@@ -245,10 +241,7 @@ impl Memory {
         // not charge fuel if there is any other deterministic failure preventing the expensive
         // growth operation.
         if let Some(fuel) = fuel {
-            let additional_bytes = additional
-                .checked_mul(bytes_per_page)
-                .expect("additional size is within [min, max) page bounds");
-            let additional_bytes = usize::try_from(additional_bytes).unwrap_or(usize::MAX);
+            let additional_bytes = desired_byte_size - current_byte_size;
             if let Err(FuelError::OutOfFuel { required_fuel }) =
                 fuel.consume_fuel_if(|costs| costs.memory_grow(additional_bytes))
             {
