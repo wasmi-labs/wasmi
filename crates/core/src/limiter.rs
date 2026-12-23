@@ -5,6 +5,15 @@ use core::{
     fmt::{Debug, Display},
 };
 
+/// Value returned by [`ResourceLimiter::instances`] default method
+pub const DEFAULT_INSTANCE_LIMIT: usize = 10_000;
+
+/// Value returned by [`ResourceLimiter::tables`] default method
+pub const DEFAULT_TABLE_LIMIT: usize = 10_000;
+
+/// Value returned by [`ResourceLimiter::memories`] default method
+pub const DEFAULT_MEMORY_LIMIT: usize = 10_000;
+
 /// An error either returned by a [`ResourceLimiter`] or back to one.
 #[derive(Debug, Copy, Clone)]
 #[non_exhaustive]
@@ -121,17 +130,29 @@ pub trait ResourceLimiter {
     /// The maximum number of instances that can be created for a Wasm store.
     ///
     /// Module instantiation will fail if this limit is exceeded.
-    fn instances(&self) -> usize;
+    ///
+    /// This value defaults to 10,000.
+    fn instances(&self) -> usize {
+        DEFAULT_INSTANCE_LIMIT
+    }
 
     /// The maximum number of tables that can be created for a Wasm store.
     ///
     /// Creation of tables will fail if this limit is exceeded.
-    fn tables(&self) -> usize;
+    ///
+    /// This value defaults to 10,000.
+    fn tables(&self) -> usize {
+        DEFAULT_TABLE_LIMIT
+    }
 
     /// The maximum number of linear memories that can be created for a Wasm store.
     ///
     /// Creation of memories will fail with an error if this limit is exceeded.
-    fn memories(&self) -> usize;
+    ///
+    /// This value defaults to 10,000.
+    fn memories(&self) -> usize {
+        DEFAULT_MEMORY_LIMIT
+    }
 }
 
 /// Wrapper around an optional `&mut dyn` [`ResourceLimiter`].
