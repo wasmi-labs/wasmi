@@ -159,6 +159,16 @@ impl Memory {
         usize::try_from(maximum).ok()
     }
 
+    /// Returns `true` if a linear memory of type `memory_type` may grow to `byte_size`.
+    ///
+    /// 32-bit memories with 1-byte pages stay below `u32::MAX` bytes,
+    /// so `memory.size` and `memory.grow` results stay unambiguous.
+    fn allows_growth_to(memory_type: MemoryType, byte_size: usize) -> bool {
+        memory_type.page_size_log2() != 0
+            || memory_type.is_64()
+            || (byte_size as u64) < u64::from(u32::MAX)
+    }
+
     /// Grows the linear memory by the given amount of new pages.
     ///
     /// Returns the amount of pages before the operation upon success.
@@ -195,6 +205,9 @@ impl Memory {
             .saturating_mul(bytes_per_page)
             .saturating_add(current_byte_size)
             .min(absolute_max);
+        if !Self::allows_growth_to(self.memory_type, desired_byte_size) {
+            return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
+        }
 
         // The `ResourceLimiter` gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter() {
