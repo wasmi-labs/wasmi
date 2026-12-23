@@ -56,20 +56,6 @@ impl Table {
         Ok(Self { ty, elements })
     }
 
-    /// Returns the maximum size of a table of type `ty` if any.
-    ///
-    /// # Note
-    ///
-    /// We have to clip the maximum size at [`usize::MAX`] since we do not want to
-    /// error if the system limits are overflown here. This is because the maximum
-    /// size only limits growth and thus creation of tables which have a max size
-    /// that overflows system limits are valid as long as they do not grow beyond
-    /// those limits.
-    fn clipped_maximum(ty: TableType) -> Option<usize> {
-        ty.maximum()
-            .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
-    }
-
     /// Returns the maximum size of a table of type `ty`.
     ///
     /// Without a declared maximum this is the maximum size allowed by the index type.
