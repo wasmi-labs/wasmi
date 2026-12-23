@@ -35,15 +35,17 @@ impl Table {
         limiter: &mut ResourceLimiterRef<'_>,
     ) -> Result<Self, TableError> {
         ty.ensure_element_type_matches(init.ty())?;
-        let Ok(min_size) = usize::try_from(ty.minimum()) else {
-            return Err(TableError::MinimumSizeOverflow);
-        };
+        let min_size = usize::try_from(ty.minimum()).ok();
         let max_size = Self::effective_maximum(ty);
+        // The `ResourceLimiter` is told even if the minimum size overflows `usize`.
         if let Some(limiter) = limiter.as_resource_limiter()
-            && !limiter.table_growing(0, min_size, max_size)?
+            && !limiter.table_growing(0, min_size.unwrap_or(usize::MAX), max_size)?
         {
             return Err(TableError::ResourceLimiterDeniedAllocation);
         }
+        let Some(min_size) = min_size else {
+            return Err(TableError::MinimumSizeOverflow);
+        };
         let mut elements = Vec::new();
         if elements.try_reserve(min_size).is_err() {
             return Err(TableError::OutOfSystemMemory);

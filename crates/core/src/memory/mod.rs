@@ -73,20 +73,24 @@ impl Memory {
         limiter: &mut ResourceLimiterRef<'_>,
         make_buffer: impl FnOnce(usize) -> Result<ByteBuffer, MemoryError>,
     ) -> Result<Self, MemoryError> {
-        let Ok(min_size) = memory_type.minimum_byte_size() else {
-            return Err(MemoryError::MinimumSizeOverflow);
-        };
-        let Ok(min_size) = usize::try_from(min_size) else {
-            return Err(MemoryError::MinimumSizeOverflow);
-        };
+        let min_size = memory_type
+            .minimum_byte_size()
+            .ok()
+            .and_then(|size| usize::try_from(size).ok());
         let max_size = Self::effective_maximum_byte_size(memory_type);
 
-        if let Some(limiter) = limiter.as_resource_limiter()
-            && !limiter.memory_growing(0, min_size, max_size)?
-        {
-            return Err(MemoryError::ResourceLimiterDeniedAllocation);
+        // The `ResourceLimiter` is told even if the minimum size overflows,
+        // in which case it is approximated by the largest page-aligned `usize`.
+        if let Some(limiter) = limiter.as_resource_limiter() {
+            let page_size = 1_usize << memory_type.page_size_log2();
+            let requested = min_size.unwrap_or(0_usize.wrapping_sub(page_size));
+            if !limiter.memory_growing(0, requested, max_size)? {
+                return Err(MemoryError::ResourceLimiterDeniedAllocation);
+            }
         }
-
+        let Some(min_size) = min_size else {
+            return Err(MemoryError::MinimumSizeOverflow);
+        };
         let bytes = make_buffer(min_size)?;
         Ok(Self { bytes, memory_type })
     }
