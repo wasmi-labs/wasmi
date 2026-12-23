@@ -152,8 +152,7 @@ impl Memory {
             None => {
                 let minimum = memory_type.minimum().checked_mul(page_size)?;
                 let index_max = match memory_type.index_ty() {
-                    // At most `2^32` bytes and `u32::MAX` pages.
-                    IndexType::I32 => (1 << 32).min(u64::from(u32::MAX) * page_size),
+                    IndexType::I32 => 1 << 32,
                     IndexType::I64 => 0_u64.wrapping_sub(page_size),
                 };
                 minimum.max(index_max)
