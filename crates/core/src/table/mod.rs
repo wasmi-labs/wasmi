@@ -151,9 +151,6 @@ impl Table {
         fuel: Option<&mut Fuel>,
         limiter: &mut ResourceLimiterRef<'_>,
     ) -> Result<u64, TableError> {
-        if delta == 0 {
-            return Ok(self.size());
-        }
         let Ok(delta_size) = usize::try_from(delta) else {
             return Err(TableError::GrowOutOfBounds);
         };
@@ -175,6 +172,9 @@ impl Table {
             && !limiter.table_growing(current, desired, maximum)?
         {
             return Err(TableError::GrowOutOfBounds);
+        }
+        if delta == 0 {
+            return Ok(self.size());
         }
         let notify_limiter =
             |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {

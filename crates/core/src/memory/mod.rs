@@ -181,9 +181,6 @@ impl Memory {
             Err(err)
         }
 
-        if additional == 0 {
-            return Ok(self.size());
-        }
         let current_byte_size = self.size_in_bytes() as usize;
         let maximum_byte_size = Self::clipped_maximum_size_in_bytes(self.memory_type);
         let current_size = self.size();
@@ -208,6 +205,10 @@ impl Memory {
                 Ok(false) => Err(MemoryError::OutOfBoundsGrowth),
                 Err(error) => Err(error.into()),
             }?;
+        }
+        if additional == 0 {
+            // The `ResourceLimiter` has already had a chance to reject this.
+            return Ok(current_size);
         }
         // Growing past the declared maximum always fails, but the `ResourceLimiter` is told,
         // as it is for tables.
