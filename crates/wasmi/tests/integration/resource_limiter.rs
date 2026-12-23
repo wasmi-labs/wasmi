@@ -410,3 +410,87 @@ fn table_grow_by_zero_notifies_limiter() -> Result<(), Error> {
     assert_eq!(store.data().requests, [request, request]);
     Ok(())
 }
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg(target_pointer_width = "64")]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(
+        r#"(module (memory 1) (func (export "grow") (result i32) (memory.grow (i32.const 1))))"#,
+    )?;
+    assert_eq!(grow.call(&mut store, ())?, 1);
+    assert_eq!(store.data().requests, [(1 << 16, 2 << 16, Some(1 << 32))]);
+    Ok(())
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg(target_pointer_width = "64")]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn table_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(
+        r#"(module (table 1 funcref) (func (export "grow") (result i32) (table.grow (ref.null func) (i32.const 1))))"#,
+    )?;
+    assert_eq!(grow.call(&mut store, ())?, 1);
+    assert_eq!(store.data().requests, [(1, 2, Some(u32::MAX as usize))]);
+    Ok(())
+}
+
+/// `memory.grow` past the index type's bounds reaches the limiter and then fails.
+#[test]
+#[cfg(target_pointer_width = "64")]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_grow_past_index_bounds_notifies_limiter() -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(
+        r#"(module (memory 1 2) (func (export "grow") (result i32) (memory.grow (i32.const -1))))"#,
+    )?;
+    assert_eq!(grow.call(&mut store, ())?, -1);
+    assert_eq!(store.data().requests, [(1 << 16, 1 << 48, Some(2 << 16))]);
+    Ok(())
+}
+
+/// `table.grow` past the index type's bounds reaches the limiter and then fails.
+#[test]
+#[cfg(target_pointer_width = "64")]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn table_grow_past_index_bounds_notifies_limiter() -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(
+        r#"(module (table 1 2 funcref) (func (export "grow") (result i32) (table.grow (ref.null func) (i32.const -1))))"#,
+    )?;
+    assert_eq!(grow.call(&mut store, ())?, -1);
+    assert_eq!(store.data().requests, [(1, 1 << 32, Some(2))]);
+    Ok(())
+}
+
+/// Instantiates `wasm` with `trap_on_grow_failure` and returns the trap code of calling its `grow` export.
+fn grow_trap_code_on_grow_failure(wasm: &[u8]) -> Result<Option<TrapCode>, Error> {
+    let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
+    let (mut store, linker) = test_setup(limits);
+    let module = create_module(&store, wasm)?;
+    let instance = linker.instantiate_and_start(&mut store, &module)?;
+    let grow = instance.get_typed_func::<(), i32>(&store, "grow")?;
+    Ok(grow.call(&mut store, ()).unwrap_err().as_trap_code())
+}
+
+/// With `trap_on_grow_failure`, `memory.grow` past the index type's bounds traps.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_grow_past_index_bounds_traps_on_grow_failure() -> Result<(), Error> {
+    let trap_code = grow_trap_code_on_grow_failure(
+        br#"(module (memory 1 2) (func (export "grow") (result i32) (memory.grow (i32.const -1))))"#,
+    )?;
+    assert_eq!(trap_code, Some(TrapCode::GrowthOperationLimited));
+    Ok(())
+}
+
+/// With `trap_on_grow_failure`, `table.grow` past the index type's bounds traps.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn table_grow_past_index_bounds_traps_on_grow_failure() -> Result<(), Error> {
+    let trap_code = grow_trap_code_on_grow_failure(
+        br#"(module (table 1 2 funcref) (func (export "grow") (result i32) (table.grow (ref.null func) (i32.const -1))))"#,
+    )?;
+    assert_eq!(trap_code, Some(TrapCode::GrowthOperationLimited));
+    Ok(())
+}
