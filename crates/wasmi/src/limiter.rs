@@ -1,6 +1,9 @@
 use crate::{
+    DEFAULT_INSTANCE_LIMIT,
+    DEFAULT_MEMORY_LIMIT,
+    DEFAULT_TABLE_LIMIT,
     ResourceLimiter,
-    core::{DEFAULT_INSTANCE_LIMIT, DEFAULT_MEMORY_LIMIT, DEFAULT_TABLE_LIMIT, LimiterError},
+    core::LimiterError,
     errors::{MemoryError, TableError},
 };
 

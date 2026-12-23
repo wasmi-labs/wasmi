@@ -28,7 +28,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - `Config::fuel_cost` now takes `impl FuelCosts` and `DefaultFuelCosts` provides Wasmi's defaults.
   - Removed `CustomFuelCosts`.
 - `ResourceLimiter::{instances,tables,memories}` now default to 10,000. [#2193]
-  - `wasmi_core` now exports these defaults as `DEFAULT_{INSTANCE,TABLE,MEMORY}_LIMIT`.
+  - `wasmi` and `wasmi_core` now export these defaults as `DEFAULT_{INSTANCE,TABLE,MEMORY}_LIMIT`.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
