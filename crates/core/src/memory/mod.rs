@@ -21,7 +21,7 @@ pub use self::{
     error::MemoryError,
     ty::{MemoryType, MemoryTypeBuilder},
 };
-use crate::{Fuel, FuelError, ResourceLimiterRef};
+use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
 use core::ops::Range;
 
 #[cfg(feature = "simd")]
@@ -73,29 +73,28 @@ impl Memory {
         limiter: &mut ResourceLimiterRef<'_>,
         make_buffer: impl FnOnce(usize) -> Result<ByteBuffer, MemoryError>,
     ) -> Result<Self, MemoryError> {
-        let Ok(min_size) = memory_type.minimum_byte_size() else {
-            return Err(MemoryError::MinimumSizeOverflow);
-        };
-        let Ok(min_size) = usize::try_from(min_size) else {
-            return Err(MemoryError::MinimumSizeOverflow);
-        };
-        let max_size = Self::clipped_maximum_size_in_bytes(memory_type);
+        let min_size = memory_type
+            .minimum_byte_size()
+            .ok()
+            .and_then(|size| usize::try_from(size).ok());
+        let max_size = Self::effective_maximum_byte_size(memory_type);
 
-        if let Some(limiter) = limiter.as_resource_limiter()
-            && !limiter.memory_growing(0, min_size, max_size)?
-        {
-            return Err(MemoryError::ResourceLimiterDeniedAllocation);
-        }
-
-        let bytes = match make_buffer(min_size) {
-            Ok(buffer) => buffer,
-            Err(error) => {
-                if let Some(limiter) = limiter.as_resource_limiter() {
-                    limiter.memory_grow_failed(&error)?;
-                }
-                return Err(error);
+        // The `ResourceLimiter` is told even if the minimum size overflows,
+        // in which case it is approximated by the largest page-aligned `usize`.
+        if let Some(limiter) = limiter.as_resource_limiter() {
+            let page_size = 1_usize << memory_type.page_size_log2();
+            let requested = min_size.unwrap_or(0_usize.wrapping_sub(page_size));
+            if !limiter.memory_growing(0, requested, max_size)? {
+                return Err(MemoryError::ResourceLimiterDeniedAllocation);
             }
+        }
+        let Some(min_size) = min_size else {
+            return Err(MemoryError::MinimumSizeOverflow);
         };
+        if !Self::allows_growth_to(memory_type, min_size) {
+            return Err(MemoryError::MinimumSizeOverflow);
+        }
+        let bytes = make_buffer(min_size)?;
         Ok(Self { bytes, memory_type })
     }
 
@@ -142,19 +141,34 @@ impl Memory {
         bytes
     }
 
-    /// Returns the maximum size in bytes of a linear memory of type `memory_type` if any.
+    /// Returns the maximum size in bytes of a linear memory of type `memory_type`.
     ///
-    /// # Note
+    /// Without a declared maximum this is the maximum size allowed by the index type.
+    /// Returns `None` if the size overflows `u64` or `usize`.
+    fn effective_maximum_byte_size(memory_type: MemoryType) -> Option<usize> {
+        let page_size = u64::from(memory_type.page_size());
+        let maximum = match memory_type.maximum() {
+            Some(maximum) => maximum.checked_mul(page_size)?,
+            None => {
+                let minimum = memory_type.minimum().checked_mul(page_size)?;
+                let index_max = match memory_type.index_ty() {
+                    IndexType::I32 => 1 << 32,
+                    IndexType::I64 => 0_u64.wrapping_sub(page_size),
+                };
+                minimum.max(index_max)
+            }
+        };
+        usize::try_from(maximum).ok()
+    }
+
+    /// Returns `true` if a linear memory of type `memory_type` may grow to `byte_size`.
     ///
-    /// We have to clip `max_size` at [`usize::MAX`] since we do not want to
-    /// error if the system limits are overflown here. This is because Wasm
-    /// memories grow lazily and thus creation of memories which have a max
-    /// size that overflows system limits are valid as long as they do not
-    /// grow beyond those limits.
-    fn clipped_maximum_size_in_bytes(memory_type: MemoryType) -> Option<usize> {
-        memory_type
-            .maximum_size_in_bytes()
-            .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
+    /// 32-bit memories with 1-byte pages stay below `u32::MAX` bytes,
+    /// so `memory.size` and `memory.grow` results stay unambiguous.
+    fn allows_growth_to(memory_type: MemoryType, byte_size: usize) -> bool {
+        memory_type.page_size_log2() != 0
+            || memory_type.is_64()
+            || (byte_size as u64) < u64::from(u32::MAX)
     }
 
     /// Grows the linear memory by the given amount of new pages.
@@ -176,30 +190,26 @@ impl Memory {
             err: MemoryError,
         ) -> Result<u64, MemoryError> {
             if let Some(limiter) = limiter.as_resource_limiter() {
-                limiter.memory_grow_failed(&err)?;
+                limiter.memory_grow_failed(err)?;
             }
             Err(err)
         }
 
-        if additional == 0 {
-            return Ok(self.size());
-        }
         let current_byte_size = self.size_in_bytes() as usize;
-        let maximum_byte_size = Self::clipped_maximum_size_in_bytes(self.memory_type);
+        let maximum_byte_size = Self::effective_maximum_byte_size(self.memory_type);
         let current_size = self.size();
-        let Some(desired_size) = current_size.checked_add(additional) else {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        };
-        if u128::from(desired_size) > self.memory_type.absolute_max() {
-            return Err(MemoryError::OutOfBoundsGrowth);
+        let bytes_per_page = 1_usize << self.memory_type.page_size_log2();
+        // Saturate at the largest page-aligned `usize` instead of failing early,
+        // so that the `ResourceLimiter` is told about oversized requests, too.
+        let absolute_max = 0_usize.wrapping_sub(bytes_per_page);
+        let desired_byte_size = usize::try_from(additional)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(bytes_per_page)
+            .saturating_add(current_byte_size)
+            .min(absolute_max);
+        if !Self::allows_growth_to(self.memory_type, desired_byte_size) {
+            return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
         }
-        let bytes_per_page = u64::from(self.memory_type.page_size());
-        let Some(desired_byte_size) = desired_size.checked_mul(bytes_per_page) else {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        };
-        let Ok(desired_byte_size) = usize::try_from(desired_byte_size) else {
-            return Err(MemoryError::OutOfBoundsGrowth);
-        };
 
         // The `ResourceLimiter` gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter() {
@@ -209,10 +219,14 @@ impl Memory {
                 Err(error) => Err(error.into()),
             }?;
         }
-        // Growing past the declared maximum always fails, but the `ResourceLimiter` is told,
+        if additional == 0 {
+            // The `ResourceLimiter` has already had a chance to reject this.
+            return Ok(current_size);
+        }
+        // Growing past the maximum always fails, but the `ResourceLimiter` is told,
         // as it is for tables.
-        if let Some(maximum_size) = self.memory_type.maximum()
-            && desired_size > maximum_size
+        if let Some(maximum_byte_size) = maximum_byte_size
+            && desired_byte_size > maximum_byte_size
         {
             return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
         }
@@ -223,10 +237,7 @@ impl Memory {
         // not charge fuel if there is any other deterministic failure preventing the expensive
         // growth operation.
         if let Some(fuel) = fuel {
-            let additional_bytes = additional
-                .checked_mul(bytes_per_page)
-                .expect("additional size is within [min, max) page bounds");
-            let additional_bytes = usize::try_from(additional_bytes).unwrap_or(usize::MAX);
+            let additional_bytes = desired_byte_size - current_byte_size;
             if let Err(FuelError::OutOfFuel { required_fuel }) =
                 fuel.consume_fuel_if(|costs| costs.memory_grow(additional_bytes))
             {

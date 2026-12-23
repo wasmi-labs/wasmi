@@ -5,6 +5,15 @@ use core::{
     fmt::{Debug, Display},
 };
 
+/// Value returned by [`ResourceLimiter::instances`] default method
+pub const DEFAULT_INSTANCE_LIMIT: usize = 10_000;
+
+/// Value returned by [`ResourceLimiter::tables`] default method
+pub const DEFAULT_TABLE_LIMIT: usize = 10_000;
+
+/// Value returned by [`ResourceLimiter::memories`] default method
+pub const DEFAULT_MEMORY_LIMIT: usize = 10_000;
+
 /// An error either returned by a [`ResourceLimiter`] or back to one.
 #[derive(Debug, Copy, Clone)]
 #[non_exhaustive]
@@ -40,12 +49,14 @@ pub trait ResourceLimiter {
     ///
     /// * `current` is the current size of the linear memory in bytes.
     /// * `desired` is the desired size of the linear memory in bytes.
-    /// * `maximum` is either the linear memory's maximum or a maximum from an
-    ///   instance allocator, also in bytes. A value of `None`
-    ///   indicates that the linear memory is unbounded.
+    /// * `maximum` is the linear memory's maximum in bytes or, if it has none, the maximum
+    ///   allowed by its index type. It is `None` if that value does not fit into `usize`.
     ///
     /// The `current` and `desired` amounts are guaranteed to always be
     /// multiples of the WebAssembly page size, 64KiB.
+    ///
+    /// This is also called when growing by 0, with `desired` equal to `current`.
+    /// Returning `Ok(false)` then makes the growth fail, too.
     ///
     /// ## Return Value
     ///
@@ -84,8 +95,11 @@ pub trait ResourceLimiter {
     ///
     /// * `current` is the current number of elements in the table.
     /// * `desired` is the desired number of elements in the table.
-    /// * `maximum` is either the table's maximum or a maximum from an instance
-    ///   allocator.  A value of `None` indicates that the table is unbounded.
+    /// * `maximum` is the table's maximum or, if it has none, the maximum allowed
+    ///   by its index type. It is `None` if that value does not fit into `usize`.
+    ///
+    /// This is also called when growing by 0, with `desired` equal to `current`.
+    /// Returning `Ok(false)` then makes the growth fail, too.
     ///
     /// # Errors
     ///
@@ -104,7 +118,7 @@ pub trait ResourceLimiter {
     /// # Errors
     ///
     /// To signal to the caller that `memory.grow` failure should panic.
-    fn memory_grow_failed(&mut self, _error: &MemoryError) -> Result<(), LimiterError> {
+    fn memory_grow_failed(&mut self, _error: MemoryError) -> Result<(), LimiterError> {
         Ok(())
     }
 
@@ -114,24 +128,36 @@ pub trait ResourceLimiter {
     /// # Errors
     ///
     /// To signal to the caller that `table.grow` failure should panic.
-    fn table_grow_failed(&mut self, _error: &TableError) -> Result<(), LimiterError> {
+    fn table_grow_failed(&mut self, _error: TableError) -> Result<(), LimiterError> {
         Ok(())
     }
 
     /// The maximum number of instances that can be created for a Wasm store.
     ///
     /// Module instantiation will fail if this limit is exceeded.
-    fn instances(&self) -> usize;
+    ///
+    /// This value defaults to 10,000.
+    fn instances(&self) -> usize {
+        DEFAULT_INSTANCE_LIMIT
+    }
 
     /// The maximum number of tables that can be created for a Wasm store.
     ///
     /// Creation of tables will fail if this limit is exceeded.
-    fn tables(&self) -> usize;
+    ///
+    /// This value defaults to 10,000.
+    fn tables(&self) -> usize {
+        DEFAULT_TABLE_LIMIT
+    }
 
     /// The maximum number of linear memories that can be created for a Wasm store.
     ///
     /// Creation of memories will fail with an error if this limit is exceeded.
-    fn memories(&self) -> usize;
+    ///
+    /// This value defaults to 10,000.
+    fn memories(&self) -> usize {
+        DEFAULT_MEMORY_LIMIT
+    }
 }
 
 /// Wrapper around an optional `&mut dyn` [`ResourceLimiter`].

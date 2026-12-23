@@ -135,6 +135,9 @@ mod core {
     #[cfg(feature = "simd")]
     pub use wasmi_core::simd;
     pub use wasmi_core::{
+        DEFAULT_INSTANCE_LIMIT,
+        DEFAULT_MEMORY_LIMIT,
+        DEFAULT_TABLE_LIMIT,
         ElementSegment as CoreElementSegment,
         Fuel,
         FuelCostsProvider,

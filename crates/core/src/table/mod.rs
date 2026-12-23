@@ -9,7 +9,7 @@ pub use self::{
     raw::{RawRef, TypedRawRef},
     ty::{RefType, TableType},
 };
-use crate::{Fuel, FuelError, ResourceLimiterRef};
+use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
 use alloc::vec::Vec;
 use core::{cmp, iter};
 
@@ -35,39 +35,36 @@ impl Table {
         limiter: &mut ResourceLimiterRef<'_>,
     ) -> Result<Self, TableError> {
         ty.ensure_element_type_matches(init.ty())?;
-        let Ok(min_size) = usize::try_from(ty.minimum()) else {
-            return Err(TableError::MinimumSizeOverflow);
-        };
-        let max_size = Self::clipped_maximum(ty);
+        let min_size = usize::try_from(ty.minimum()).ok();
+        let max_size = Self::effective_maximum(ty);
+        // The `ResourceLimiter` is told even if the minimum size overflows `usize`.
         if let Some(limiter) = limiter.as_resource_limiter()
-            && !limiter.table_growing(0, min_size, max_size)?
+            && !limiter.table_growing(0, min_size.unwrap_or(usize::MAX), max_size)?
         {
             return Err(TableError::ResourceLimiterDeniedAllocation);
         }
+        let Some(min_size) = min_size else {
+            return Err(TableError::MinimumSizeOverflow);
+        };
         let mut elements = Vec::new();
         if elements.try_reserve(min_size).is_err() {
-            let error = TableError::OutOfSystemMemory;
-            if let Some(limiter) = limiter.as_resource_limiter() {
-                limiter.table_grow_failed(&error)?;
-            }
-            return Err(error);
+            return Err(TableError::OutOfSystemMemory);
         };
         elements.extend(iter::repeat_n::<RawRef>(init.raw(), min_size));
         Ok(Self { ty, elements })
     }
 
-    /// Returns the maximum size of a table of type `ty` if any.
+    /// Returns the maximum size of a table of type `ty`.
     ///
-    /// # Note
-    ///
-    /// We have to clip the maximum size at [`usize::MAX`] since we do not want to
-    /// error if the system limits are overflown here. This is because the maximum
-    /// size only limits growth and thus creation of tables which have a max size
-    /// that overflows system limits are valid as long as they do not grow beyond
-    /// those limits.
-    fn clipped_maximum(ty: TableType) -> Option<usize> {
-        ty.maximum()
-            .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
+    /// Without a declared maximum this is the maximum size allowed by the index type.
+    /// Returns `None` if the size overflows `usize`.
+    fn effective_maximum(ty: TableType) -> Option<usize> {
+        let allowed_maximum = match ty.index_ty() {
+            IndexType::I32 => u64::from(u32::MAX),
+            IndexType::I64 => u64::MAX,
+        };
+        let maximum = ty.maximum().unwrap_or(allowed_maximum);
+        usize::try_from(maximum).ok()
     }
 
     /// Returns the resizable limits of the table.
@@ -151,38 +148,29 @@ impl Table {
         fuel: Option<&mut Fuel>,
         limiter: &mut ResourceLimiterRef<'_>,
     ) -> Result<u64, TableError> {
-        if delta == 0 {
-            return Ok(self.size());
-        }
-        let Ok(delta_size) = usize::try_from(delta) else {
-            return Err(TableError::GrowOutOfBounds);
-        };
-        let Some(desired) = self.size().checked_add(delta) else {
-            return Err(TableError::GrowOutOfBounds);
-        };
-        let max_size = self.ty.index_ty().max_size();
-        if u128::from(desired) >= max_size {
-            return Err(TableError::GrowOutOfBounds);
-        }
-        let current = self.elements.len();
-        let Ok(desired) = usize::try_from(desired) else {
-            return Err(TableError::GrowOutOfBounds);
-        };
-        let maximum = Self::clipped_maximum(self.ty);
+        let notify_limiter =
+            |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {
+                if let Some(limiter) = limiter.as_resource_limiter() {
+                    limiter.table_grow_failed(error)?;
+                }
+                Err(error)
+            };
 
+        let current = self.elements.len();
+        let maximum = Self::effective_maximum(self.ty);
+        let delta_size = usize::try_from(delta).unwrap_or(usize::MAX);
+        let Some(desired) = current.checked_add(delta_size) else {
+            return notify_limiter(limiter, TableError::GrowOutOfBounds);
+        };
         // ResourceLimiter gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter()
             && !limiter.table_growing(current, desired, maximum)?
         {
             return Err(TableError::GrowOutOfBounds);
         }
-        let notify_limiter =
-            |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {
-                if let Some(limiter) = limiter.as_resource_limiter() {
-                    limiter.table_grow_failed(&error)?;
-                }
-                Err(error)
-            };
+        if delta == 0 {
+            return Ok(self.size());
+        }
         if let Some(maximum) = maximum
             && desired > maximum
         {

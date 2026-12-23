@@ -1,17 +1,8 @@
 use crate::{
     ResourceLimiter,
-    core::LimiterError,
+    core::{DEFAULT_INSTANCE_LIMIT, DEFAULT_MEMORY_LIMIT, DEFAULT_TABLE_LIMIT, LimiterError},
     errors::{MemoryError, TableError},
 };
-
-/// Value returned by [`ResourceLimiter::instances`] default method
-pub const DEFAULT_INSTANCE_LIMIT: usize = 10_000;
-
-/// Value returned by [`ResourceLimiter::tables`] default method
-pub const DEFAULT_TABLE_LIMIT: usize = 10_000;
-
-/// Value returned by [`ResourceLimiter::memories`] default method
-pub const DEFAULT_MEMORY_LIMIT: usize = 10_000;
 
 /// Used to build [`StoreLimits`].
 pub struct StoreLimitsBuilder(StoreLimits);
@@ -157,7 +148,7 @@ impl ResourceLimiter for StoreLimits {
         Ok(allow)
     }
 
-    fn memory_grow_failed(&mut self, _error: &MemoryError) -> Result<(), LimiterError> {
+    fn memory_grow_failed(&mut self, _error: MemoryError) -> Result<(), LimiterError> {
         if self.trap_on_grow_failure {
             return Err(LimiterError::ResourceLimiterDeniedAllocation);
         }
@@ -183,7 +174,7 @@ impl ResourceLimiter for StoreLimits {
         Ok(allow)
     }
 
-    fn table_grow_failed(&mut self, _error: &TableError) -> Result<(), LimiterError> {
+    fn table_grow_failed(&mut self, _error: TableError) -> Result<(), LimiterError> {
         if self.trap_on_grow_failure {
             return Err(LimiterError::ResourceLimiterDeniedAllocation);
         }

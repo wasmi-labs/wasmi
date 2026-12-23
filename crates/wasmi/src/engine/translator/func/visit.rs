@@ -8,7 +8,7 @@ use crate::{
     RefType,
     TrapCode,
     ValType,
-    core::{IndexType, RawRef, RawVal, TypedRawRef, TypedRawVal, wasm},
+    core::{RawRef, RawVal, TypedRawRef, TypedRawVal, wasm},
     engine::{
         BlockType,
         translator::{
@@ -720,23 +720,6 @@ impl<'a> VisitOperator<'a> for FuncTranslator {
             .index_ty();
         let memory_addr = self.memory_addr(mem)?;
         let delta = self.stack.pop();
-        if let Operand::Immediate(delta) = delta {
-            let delta = delta.val();
-            let delta = match index_ty {
-                IndexType::I32 => u64::from(u32::from(delta)),
-                IndexType::I64 => u64::from(delta),
-            };
-            if delta == 0 {
-                // Case: growing by 0 pages.
-                //
-                // Since `memory.grow` returns the `memory.size` before the
-                // operation a `memory.grow` with `delta` of 0 can be translated
-                // as `memory.size` instruction instead.
-                self.stage_op_with_result_reg(index_ty.ty(), Op::memory_size(memory_addr))?;
-                return Ok(());
-            }
-        }
-        // Case: fallback to generic `memory.grow` instruction
         let delta = self.copy_operand_to_slot(delta)?;
         self.stage_op_with_result_reg(index_ty.ty(), Op::memory_grow(delta, memory_addr))?;
         Ok(())
@@ -1678,22 +1661,6 @@ impl<'a> VisitOperator<'a> for FuncTranslator {
         let table_addr = self.table_addr(table);
         let index_ty = table_type.index_ty();
         let (value, delta) = self.stack.pop2();
-        if let Operand::Immediate(delta) = delta {
-            let delta = delta.val();
-            let delta = match index_ty {
-                IndexType::I32 => u64::from(u32::from(delta)),
-                IndexType::I64 => u64::from(delta),
-            };
-            if delta == 0 {
-                // Case: growing by 0 elements.
-                //
-                // Since `table.grow` returns the `table.size` before the
-                // operation a `table.grow` with `delta` of 0 can be translated
-                // as `table.size` instruction instead.
-                self.stage_op_with_result_reg(index_ty.ty(), Op::table_size(table_addr))?;
-                return Ok(());
-            }
-        }
         let value = self.copy_operand_to_slot(value)?;
         let delta = self.copy_operand_to_slot(delta)?;
         self.stage_op_with_result_reg(index_ty.ty(), Op::table_grow(delta, value, table_addr))?;

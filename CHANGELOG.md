@@ -27,6 +27,16 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Redesigned the `FuelCosts` trait and made it public so users can customize dynamic fuel costs. [#2191]
   - `Config::fuel_cost` now takes `impl FuelCosts` and `DefaultFuelCosts` provides Wasmi's defaults.
   - Removed `CustomFuelCosts`.
+- `ResourceLimiter::{memory,table}_growing` are now also called when growing by 0. [#2192]
+  - Returning `Ok(false)` from a `ResourceLimiter` allows to deny growths by 0.
+  - This mirrors Wasmtime and lets embedders observe every successful grow.
+  - Growth beyond the index type's bounds is now also reported to `{memory,table}_growing`.
+    With `StoreLimits::trap_on_grow_failure` such growth now traps instead of returning -1.
+  - Without a declared maximum, `maximum` is the index type's maximum instead of `None`.
+  - `{memory,table}_grow_failed` are no longer called if creating a memory or table fails.
+  - `{memory,table}_grow_failed` now take their error by value.
+  - `ResourceLimiter::{instances,tables,memories}` now default to 10,000.
+  - 32-bit memories with 1-byte pages can no longer be created or grown to `u32::MAX` bytes or more.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
@@ -66,6 +76,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 
 [#2185]: https://github.com/wasmi-labs/wasmi/pull/2185
 [#2191]: https://github.com/wasmi-labs/wasmi/pull/2191
+[#2192]: https://github.com/wasmi-labs/wasmi/pull/2192
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
 [#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
 [#2184]: https://github.com/wasmi-labs/wasmi/pull/2184
