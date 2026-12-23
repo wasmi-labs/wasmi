@@ -28,8 +28,12 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - `Config::fuel_cost` now takes `impl FuelCosts` and `DefaultFuelCosts` provides Wasmi's defaults.
   - Removed `CustomFuelCosts`.
 - `ResourceLimiter::{memory,table}_growing` are now also called when growing by 0. [#2192]
-    - Returning `Ok(false)` from a `ResourceLimiter` allows to deny growths by 0.
-    - This mirrors Wasmtime and lets embedders observe every successful grow.
+  - Returning `Ok(false)` from a `ResourceLimiter` allows to deny growths by 0.
+  - This mirrors Wasmtime and lets embedders observe every successful grow.
+  - Growth beyond the index type's bounds is now also reported to `{memory,table}_growing`.
+    With `StoreLimits::trap_on_grow_failure` such growth now traps instead of returning -1.
+  - Without a declared maximum, `maximum` is the index type's maximum instead of `None`.
+  - `{memory,table}_grow_failed` are no longer called if creating a memory or table fails.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
