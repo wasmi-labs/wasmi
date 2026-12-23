@@ -29,6 +29,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Removed `CustomFuelCosts`.
 - `ResourceLimiter::{instances,tables,memories}` now default to 10,000. [#2193]
   - `wasmi` and `wasmi_core` now export these defaults as `DEFAULT_{INSTANCE,TABLE,MEMORY}_LIMIT`.
+- `ResourceLimiter::{memory,table}_grow_failed` now take their error by value. [#2194]
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
@@ -66,6 +67,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Make use of Rust standard library APIs stabilized up to Rust 1.93. [#2167]
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
+[#2194]: https://github.com/wasmi-labs/wasmi/pull/2194
 [#2193]: https://github.com/wasmi-labs/wasmi/pull/2193
 [#2185]: https://github.com/wasmi-labs/wasmi/pull/2185
 [#2191]: https://github.com/wasmi-labs/wasmi/pull/2191
