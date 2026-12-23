@@ -247,6 +247,9 @@ use self::{
     table::ElementSegment,
 };
 pub use wasmi_core::{
+    DEFAULT_INSTANCE_LIMIT,
+    DEFAULT_MEMORY_LIMIT,
+    DEFAULT_TABLE_LIMIT,
     DefaultFuelCosts,
     F32,
     F64,
