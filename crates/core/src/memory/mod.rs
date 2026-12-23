@@ -91,6 +91,9 @@ impl Memory {
         let Some(min_size) = min_size else {
             return Err(MemoryError::MinimumSizeOverflow);
         };
+        if !Self::allows_growth_to(memory_type, min_size) {
+            return Err(MemoryError::MinimumSizeOverflow);
+        }
         let bytes = make_buffer(min_size)?;
         Ok(Self { bytes, memory_type })
     }
