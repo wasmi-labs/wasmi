@@ -61,7 +61,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Thanks to [svailsa](https://github.com/svailsa) for reporting the bug!
 - Fixed an abort instead of an out-of-memory error when padding encoded operators during translation fails to allocate. [#2176]
   - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for finding the issue!
-- Fixed 32-bit memories with 1-byte pages being created or grown to `u32::MAX` bytes. [#TODO]
+- Fixed 32-bit memories with 1-byte pages being created or grown to `u32::MAX` bytes. [#2195]
   - At that size a successful `memory.grow` by 0 returned `-1`, the same value as a failed one.
 
 ### Internal
@@ -69,6 +69,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - Make use of Rust standard library APIs stabilized up to Rust 1.93. [#2167]
   - Wasm `select` execution handlers are now branchless via `core::hint::select_unpredictable`.
 
+[#2195]: https://github.com/wasmi-labs/wasmi/pull/2195
 [#2194]: https://github.com/wasmi-labs/wasmi/pull/2194
 [#2193]: https://github.com/wasmi-labs/wasmi/pull/2193
 [#2185]: https://github.com/wasmi-labs/wasmi/pull/2185
