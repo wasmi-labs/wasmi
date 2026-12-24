@@ -56,6 +56,9 @@ pub trait ResourceLimiter {
     /// The `current` and `desired` amounts are guaranteed to always be
     /// multiples of the WebAssembly page size, 64KiB.
     ///
+    /// This is also called when growing by 0, with `desired` equal to `current`.
+    /// Returning `Ok(false)` then makes the growth fail, too.
+    ///
     /// ## Return Value
     ///
     /// If `Ok(true)` is returned from this function then the growth operation
@@ -95,6 +98,9 @@ pub trait ResourceLimiter {
     /// * `desired` is the desired number of elements in the table.
     /// * `maximum` is either the table's maximum or a maximum from an instance
     ///   allocator.  A value of `None` indicates that the table is unbounded.
+    ///
+    /// This is also called when growing by 0, with `desired` equal to `current`.
+    /// Returning `Ok(false)` then makes the growth fail, too.
     ///
     /// # Errors
     ///
