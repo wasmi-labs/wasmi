@@ -106,6 +106,19 @@ impl TableType {
         self.max
     }
 
+    /// Returns the maximum number of elements the table may have.
+    ///
+    /// Without a declared maximum this is the maximum size allowed by the index type.
+    pub(crate) fn maximum_size(&self) -> u64 {
+        match self.max {
+            Some(maximum) => maximum,
+            None => match self.index_ty {
+                IndexType::I32 => u64::from(u32::MAX),
+                IndexType::I64 => u64::MAX,
+            },
+        }
+    }
+
     /// Returns `Ok` if the element type of `self` matches `ty`.
     ///
     /// # Errors

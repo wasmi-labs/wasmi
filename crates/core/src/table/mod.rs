@@ -9,7 +9,7 @@ pub use self::{
     raw::{RawRef, TypedRawRef},
     ty::{RefType, TableType},
 };
-use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
+use crate::{Fuel, FuelError, ResourceLimiterRef};
 use alloc::vec::Vec;
 use core::{cmp, iter};
 
@@ -38,7 +38,7 @@ impl Table {
         let Ok(min_size) = usize::try_from(ty.minimum()) else {
             return Err(TableError::MinimumSizeOverflow);
         };
-        let max_size = Self::effective_maximum(ty);
+        let max_size = usize::try_from(ty.maximum_size()).ok();
         if let Some(limiter) = limiter.as_resource_limiter()
             && !limiter.table_growing(0, min_size, max_size)?
         {
@@ -54,21 +54,6 @@ impl Table {
         };
         elements.extend(iter::repeat_n::<RawRef>(init.raw(), min_size));
         Ok(Self { ty, elements })
-    }
-
-    /// Returns the maximum size of a table of type `ty`.
-    ///
-    /// Without a declared maximum this is the maximum size allowed by its index type.
-    /// Returns `None` if the maximum size does not fit into `usize`.
-    fn effective_maximum(ty: TableType) -> Option<usize> {
-        let maximum = match ty.maximum() {
-            Some(maximum) => maximum,
-            None => match ty.index_ty() {
-                IndexType::I32 => u64::from(u32::MAX),
-                IndexType::I64 => u64::MAX,
-            },
-        };
-        usize::try_from(maximum).ok()
     }
 
     /// Returns the resizable limits of the table.
@@ -166,7 +151,7 @@ impl Table {
         let Ok(desired) = usize::try_from(desired) else {
             return Err(TableError::GrowOutOfBounds);
         };
-        let maximum = Self::effective_maximum(self.ty);
+        let maximum = usize::try_from(self.ty.maximum_size()).ok();
 
         // ResourceLimiter gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter()
