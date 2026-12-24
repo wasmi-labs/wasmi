@@ -21,7 +21,7 @@ pub use self::{
     error::MemoryError,
     ty::{MemoryType, MemoryTypeBuilder},
 };
-use crate::{Fuel, FuelError, ResourceLimiterRef};
+use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
 use core::ops::Range;
 
 #[cfg(feature = "simd")]
@@ -79,7 +79,7 @@ impl Memory {
         let Ok(min_size) = usize::try_from(min_size) else {
             return Err(MemoryError::MinimumSizeOverflow);
         };
-        let max_size = Self::clipped_maximum_size_in_bytes(memory_type);
+        let max_size = Self::effective_maximum_byte_size(memory_type);
 
         if let Some(limiter) = limiter.as_resource_limiter()
             && !limiter.memory_growing(0, min_size, max_size)?
@@ -145,19 +145,21 @@ impl Memory {
         bytes
     }
 
-    /// Returns the maximum size in bytes of a linear memory of type `memory_type` if any.
+    /// Returns the maximum size in bytes of a linear memory of type `memory_type`.
     ///
-    /// # Note
-    ///
-    /// We have to clip `max_size` at [`usize::MAX`] since we do not want to
-    /// error if the system limits are overflown here. This is because Wasm
-    /// memories grow lazily and thus creation of memories which have a max
-    /// size that overflows system limits are valid as long as they do not
-    /// grow beyond those limits.
-    fn clipped_maximum_size_in_bytes(memory_type: MemoryType) -> Option<usize> {
-        memory_type
-            .maximum_size_in_bytes()
-            .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
+    /// Without a declared maximum this is the maximum size allowed by its index type.
+    /// Returns `None` if the maximum size does not fit into `usize`.
+    fn effective_maximum_byte_size(memory_type: MemoryType) -> Option<usize> {
+        let page_size = u64::from(memory_type.page_size());
+        let maximum = match memory_type.maximum() {
+            Some(maximum) => maximum.checked_mul(page_size)?,
+            None => match memory_type.index_ty() {
+                IndexType::I32 => 1 << 32,
+                // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
+                IndexType::I64 => u64::MAX - page_size + 1,
+            },
+        };
+        usize::try_from(maximum).ok()
     }
 
     /// Returns `true` if a linear memory of type `memory_type` may grow to `byte_size`.
@@ -197,7 +199,7 @@ impl Memory {
         }
 
         let current_byte_size = self.size_in_bytes() as usize;
-        let maximum_byte_size = Self::clipped_maximum_size_in_bytes(self.memory_type);
+        let maximum_byte_size = Self::effective_maximum_byte_size(self.memory_type);
         let current_size = self.size();
         let Some(desired_size) = current_size.checked_add(additional) else {
             return Err(MemoryError::OutOfBoundsGrowth);

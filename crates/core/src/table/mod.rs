@@ -9,7 +9,7 @@ pub use self::{
     raw::{RawRef, TypedRawRef},
     ty::{RefType, TableType},
 };
-use crate::{Fuel, FuelError, ResourceLimiterRef};
+use crate::{Fuel, FuelError, IndexType, ResourceLimiterRef};
 use alloc::vec::Vec;
 use core::{cmp, iter};
 
@@ -38,7 +38,7 @@ impl Table {
         let Ok(min_size) = usize::try_from(ty.minimum()) else {
             return Err(TableError::MinimumSizeOverflow);
         };
-        let max_size = Self::clipped_maximum(ty);
+        let max_size = Self::effective_maximum(ty);
         if let Some(limiter) = limiter.as_resource_limiter()
             && !limiter.table_growing(0, min_size, max_size)?
         {
@@ -56,18 +56,19 @@ impl Table {
         Ok(Self { ty, elements })
     }
 
-    /// Returns the maximum size of a table of type `ty` if any.
+    /// Returns the maximum size of a table of type `ty`.
     ///
-    /// # Note
-    ///
-    /// We have to clip the maximum size at [`usize::MAX`] since we do not want to
-    /// error if the system limits are overflown here. This is because the maximum
-    /// size only limits growth and thus creation of tables which have a max size
-    /// that overflows system limits are valid as long as they do not grow beyond
-    /// those limits.
-    fn clipped_maximum(ty: TableType) -> Option<usize> {
-        ty.maximum()
-            .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
+    /// Without a declared maximum this is the maximum size allowed by its index type.
+    /// Returns `None` if the maximum size does not fit into `usize`.
+    fn effective_maximum(ty: TableType) -> Option<usize> {
+        let maximum = match ty.maximum() {
+            Some(maximum) => maximum,
+            None => match ty.index_ty() {
+                IndexType::I32 => u64::from(u32::MAX),
+                IndexType::I64 => u64::MAX,
+            },
+        };
+        usize::try_from(maximum).ok()
     }
 
     /// Returns the resizable limits of the table.
@@ -165,7 +166,7 @@ impl Table {
         let Ok(desired) = usize::try_from(desired) else {
             return Err(TableError::GrowOutOfBounds);
         };
-        let maximum = Self::clipped_maximum(self.ty);
+        let maximum = Self::effective_maximum(self.ty);
 
         // ResourceLimiter gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter()
