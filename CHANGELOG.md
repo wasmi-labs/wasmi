@@ -30,7 +30,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - `ResourceLimiter::{instances,tables,memories}` now default to 10,000. [#2193]
   - `wasmi` and `wasmi_core` now export these defaults as `DEFAULT_{INSTANCE,TABLE,MEMORY}_LIMIT`.
 - `ResourceLimiter::{memory,table}_grow_failed` now take their error by value. [#2194]
-- `ResourceLimiter::{memory,table}_growing` are now also called when growing by 0. [#2192]
+- `ResourceLimiter::{memory,table}_growing` are now also called when growing by 0. [#2196]
   - Returning `Ok(false)` denies growths by 0, too.
   - This mirrors Wasmtime and lets embedders observe every successful grow.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
@@ -77,7 +77,7 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 [#2193]: https://github.com/wasmi-labs/wasmi/pull/2193
 [#2185]: https://github.com/wasmi-labs/wasmi/pull/2185
 [#2191]: https://github.com/wasmi-labs/wasmi/pull/2191
-[#2192]: https://github.com/wasmi-labs/wasmi/pull/2192
+[#2196]: https://github.com/wasmi-labs/wasmi/pull/2196
 [#2180]: https://github.com/wasmi-labs/wasmi/pull/2180
 [#1977]: https://github.com/wasmi-labs/wasmi/issues/1977
 [#2184]: https://github.com/wasmi-labs/wasmi/pull/2184
