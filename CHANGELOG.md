@@ -61,6 +61,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
   - Thanks to [svailsa](https://github.com/svailsa) for reporting the bug!
 - Fixed an abort instead of an out-of-memory error when padding encoded operators during translation fails to allocate. [#2176]
   - Thanks to [Alix ANNERAUD](https://github.com/AlixANNERAUD) for finding the issue!
+- Fixed 32-bit memories with 1-byte pages being created or grown to `u32::MAX` bytes. [#TODO]
+  - At that size a successful `memory.grow` by 0 returned `-1`, the same value as a failed one.
 
 ### Internal
 
