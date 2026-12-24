@@ -33,12 +33,11 @@ impl MemoryTypeInner {
         Ok(min << self.page_size_log2)
     }
 
-    /// Returns the maximum size, in bytes, that the linear memory must have.
+    /// Returns the maximum size, in bytes, that the linear memory may have.
     ///
     /// # Note
     ///
-    /// If the maximum size of a memory type is not specified a concrete
-    /// maximum value is returned dependent on the index type of the memory type.
+    /// Without a declared maximum this is the maximum size allowed by the index type.
     ///
     /// # Errors
     ///
@@ -54,7 +53,11 @@ impl MemoryTypeInner {
                 }
                 Ok(max << self.page_size_log2)
             }
-            None => Ok(self.max_size_based_on_index_type()),
+            None => match self.index_type {
+                IndexType::I32 => Ok(1 << 32),
+                // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
+                IndexType::I64 => Ok((1 << 64) - u128::from(self.page_size())),
+            },
         }
     }
 
@@ -267,6 +270,17 @@ impl MemoryType {
     /// The caller is responsible to deal with that situation.
     pub(crate) fn minimum_byte_size(self) -> Result<u128, SizeOverflow> {
         self.inner.minimum_byte_size()
+    }
+
+    /// Returns the maximum size, in bytes, that the linear memory may have.
+    ///
+    /// Without a declared maximum this is the maximum size allowed by the index type.
+    ///
+    /// # Errors
+    ///
+    /// If the calculation of the declared maximum size overflows the index type.
+    pub(crate) fn maximum_byte_size(self) -> Result<u128, SizeOverflow> {
+        self.inner.maximum_byte_size()
     }
 
     /// Returns the absolute maximum size in pages that a linear memory is allowed to have.
