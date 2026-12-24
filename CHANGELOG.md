@@ -33,6 +33,8 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - `ResourceLimiter::{memory,table}_growing` are now also called when growing by 0. [#2196]
   - Returning `Ok(false)` denies growths by 0, too.
   - This mirrors Wasmtime and lets embedders observe every successful grow.
+- `ResourceLimiter::{memory,table}_growing` now receive the index type's maximum as `maximum` if none is declared. [#TODO]
+  - `maximum` is now `None` only if the maximum does not fit into `usize`, instead of being clipped to `usize::MAX`.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
