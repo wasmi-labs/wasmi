@@ -86,6 +86,9 @@ impl Memory {
         {
             return Err(MemoryError::ResourceLimiterDeniedAllocation);
         }
+        if !Self::allows_growth_to(memory_type, min_size) {
+            return Err(MemoryError::MinimumSizeOverflow);
+        }
 
         let bytes = match make_buffer(min_size) {
             Ok(buffer) => buffer,
