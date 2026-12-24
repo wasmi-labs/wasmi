@@ -472,6 +472,8 @@ macro_rules! foreach_test_cps {
 
             // Wasmi specific `custom-page-sizes` tests:
             fn wasmi_custom_page_sizes("wasmi/tests/custom-page-sizes");
+            // Wasmi: tests not yet moved to the `wasmi-tests` repository
+            fn local_custom_page_sizes("local/custom_page_sizes");
         }
     };
 }

@@ -86,6 +86,9 @@ impl Memory {
         {
             return Err(MemoryError::ResourceLimiterDeniedAllocation);
         }
+        if !Self::allows_growth_to(memory_type, min_size) {
+            return Err(MemoryError::MinimumSizeOverflow);
+        }
 
         let bytes = match make_buffer(min_size) {
             Ok(buffer) => buffer,
@@ -157,6 +160,18 @@ impl Memory {
             .map(|max| usize::try_from(max).unwrap_or(usize::MAX))
     }
 
+    /// Returns `true` if a linear memory of type `memory_type` may grow to `byte_size`.
+    ///
+    /// 32-bit memories with 1-byte pages stay below `u32::MAX` bytes, so that
+    /// a successful `memory.grow` by 0 never returns `-1`, which signals failure.
+    fn allows_growth_to(memory_type: MemoryType, byte_size: usize) -> bool {
+        if memory_type.page_size() != 1 || memory_type.is_64() {
+            // Memories without `(pagesize 1)` and 64-bit memories are always allowed to grow.
+            return true;
+        }
+        (byte_size as u64) < u64::from(u32::MAX)
+    }
+
     /// Grows the linear memory by the given amount of new pages.
     ///
     /// Returns the amount of pages before the operation upon success.
@@ -200,6 +215,9 @@ impl Memory {
         let Ok(desired_byte_size) = usize::try_from(desired_byte_size) else {
             return Err(MemoryError::OutOfBoundsGrowth);
         };
+        if !Self::allows_growth_to(self.memory_type, desired_byte_size) {
+            return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
+        }
 
         // The `ResourceLimiter` gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter() {
