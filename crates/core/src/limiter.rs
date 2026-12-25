@@ -49,8 +49,8 @@ pub trait ResourceLimiter {
     ///
     /// * `current` is the current size of the linear memory in bytes.
     /// * `desired` is the desired size of the linear memory in bytes.
-    /// * `maximum` is the linear memory's maximum in bytes or, if it has none, the maximum
-    ///   allowed by its index type. It is `None` if that value does not fit into `usize`.
+    /// * `maximum` is the linear memory's maximum in bytes or, if it has none, an upper
+    ///   bound given by its index type. It is `None` if that value does not fit into `usize`.
     ///
     /// The `current` and `desired` amounts are guaranteed to always be
     /// multiples of the WebAssembly page size, 64KiB.

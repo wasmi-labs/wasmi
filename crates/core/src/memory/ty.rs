@@ -37,7 +37,7 @@ impl MemoryTypeInner {
     ///
     /// # Note
     ///
-    /// Without a declared maximum this is the maximum size allowed by the index type.
+    /// Without a declared maximum this is an upper bound given by the index type.
     ///
     /// # Errors
     ///
@@ -274,7 +274,7 @@ impl MemoryType {
 
     /// Returns the maximum size, in bytes, that the linear memory may have.
     ///
-    /// Without a declared maximum this is the maximum size allowed by the index type.
+    /// Without a declared maximum this is an upper bound given by the index type.
     ///
     /// # Errors
     ///
