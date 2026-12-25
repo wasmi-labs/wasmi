@@ -53,7 +53,7 @@ pub trait ResourceLimiter {
     ///   bound given by its index type. It is `None` if that value does not fit into `usize`.
     ///
     /// The `current` and `desired` amounts are guaranteed to always be
-    /// multiples of the WebAssembly page size, 64KiB.
+    /// multiples of the linear memory's page size.
     ///
     /// This is also called when growing by 0, with `desired` equal to `current`.
     /// Returning `Ok(false)` then makes the growth fail, too.
