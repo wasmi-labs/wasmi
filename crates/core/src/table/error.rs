@@ -13,7 +13,7 @@ pub enum TableError {
     /// The minimum size of the table type overflows the system index type.
     MinimumSizeOverflow,
     /// The maximum size of the table type overflows the system index type.
-    #[deprecated(note = "never returned: the maximum size is clipped at `usize::MAX` instead")]
+    #[deprecated(note = "never returned")]
     MaximumSizeOverflow,
     /// If a resource limiter denied allocation or growth of a table.
     ResourceLimiterDeniedAllocation,
