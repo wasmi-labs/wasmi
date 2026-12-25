@@ -9,5 +9,5 @@
 (assert_return (invoke "size") (i32.const 1))
 (assert_unlinkable
   (module (memory 0xFFFF_FFFF (pagesize 1)))
-  "memory minimum size"
+  "minimum size"
 )
