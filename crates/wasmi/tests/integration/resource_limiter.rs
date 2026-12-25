@@ -446,10 +446,7 @@ fn table_grow_reports_index_type_maximum() -> Result<(), Error> {
 /// Without a declared maximum the limiter receives the index type's maximum.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
-#[cfg_attr(
-    not(feature = "memory64"),
-    ignore = "requires the memory64 crate feature"
-)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
 fn memory64_grow_reports_index_type_maximum() -> Result<(), Error> {
     let wasm = r#"
         (module
@@ -467,10 +464,7 @@ fn memory64_grow_reports_index_type_maximum() -> Result<(), Error> {
 /// Without a declared maximum the limiter receives the index type's maximum.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
-#[cfg_attr(
-    not(feature = "memory64"),
-    ignore = "requires the memory64 crate feature"
-)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
 fn table64_grow_reports_index_type_maximum() -> Result<(), Error> {
     let wasm = r#"
         (module
@@ -504,10 +498,7 @@ fn memory_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Erro
 /// Without a declared maximum the limiter receives the index type's maximum.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
-#[cfg_attr(
-    not(feature = "memory64"),
-    ignore = "requires the memory64 crate feature"
-)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
 fn memory64_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Error> {
     let wasm = r#"
         (module
