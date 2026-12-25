@@ -401,6 +401,15 @@ fn table_grow_by_zero_notifies_limiter() -> Result<(), Error> {
     Ok(())
 }
 
+/// Asserts that `grow` in `wasm` grows by 1 and reports `request` to the limiter.
+#[track_caller]
+fn assert_grow_request(wasm: &str, request: (usize, usize, Option<usize>)) -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(wasm)?;
+    assert_eq!(grow.call(&mut store, ())?, 1);
+    assert_eq!(store.data().requests, [request]);
+    Ok(())
+}
+
 /// Without a declared maximum the limiter receives the index type's maximum.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
@@ -413,13 +422,9 @@ fn memory_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    let (mut store, grow) = grow_recorder_setup(wasm)?;
-    assert_eq!(grow.call(&mut store, ())?, 1);
-    let page_size = 1 << 16;
     // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
     let maximum = usize::try_from(1_u64 << 32).ok();
-    assert_eq!(store.data().requests, [(page_size, 2 * page_size, maximum)]);
-    Ok(())
+    assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
 }
 
 /// Without a declared maximum the limiter receives the index type's maximum.
@@ -434,11 +439,8 @@ fn table_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    let (mut store, grow) = grow_recorder_setup(wasm)?;
-    assert_eq!(grow.call(&mut store, ())?, 1);
     let maximum = usize::try_from(u32::MAX).ok();
-    assert_eq!(store.data().requests, [(1, 2, maximum)]);
-    Ok(())
+    assert_grow_request(wasm, (1, 2, maximum))
 }
 
 /// Without a declared maximum the limiter receives the index type's maximum.
@@ -457,13 +459,9 @@ fn memory64_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    let (mut store, grow) = grow_recorder_setup(wasm)?;
-    assert_eq!(grow.call(&mut store, ())?, 1);
-    let page_size = 1 << 16;
     // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
     let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
-    assert_eq!(store.data().requests, [(page_size, 2 * page_size, maximum)]);
-    Ok(())
+    assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
 }
 
 /// Without a declared maximum the limiter receives the index type's maximum.
@@ -482,11 +480,8 @@ fn table64_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    let (mut store, grow) = grow_recorder_setup(wasm)?;
-    assert_eq!(grow.call(&mut store, ())?, 1);
     let maximum = usize::try_from(u64::MAX).ok();
-    assert_eq!(store.data().requests, [(1, 2, maximum)]);
-    Ok(())
+    assert_grow_request(wasm, (1, 2, maximum))
 }
 
 /// Without a declared maximum the limiter receives the index type's maximum.
@@ -501,12 +496,9 @@ fn memory_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Erro
             )
         )
     "#;
-    let (mut store, grow) = grow_recorder_setup(wasm)?;
-    assert_eq!(grow.call(&mut store, ())?, 1);
     // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
     let maximum = usize::try_from(1_u64 << 32).ok();
-    assert_eq!(store.data().requests, [(1, 2, maximum)]);
-    Ok(())
+    assert_grow_request(wasm, (1, 2, maximum))
 }
 
 /// Without a declared maximum the limiter receives the index type's maximum.
@@ -525,9 +517,6 @@ fn memory64_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Er
             )
         )
     "#;
-    let (mut store, grow) = grow_recorder_setup(wasm)?;
-    assert_eq!(grow.call(&mut store, ())?, 1);
     let maximum = usize::try_from(u64::MAX).ok();
-    assert_eq!(store.data().requests, [(1, 2, maximum)]);
-    Ok(())
+    assert_grow_request(wasm, (1, 2, maximum))
 }
