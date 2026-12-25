@@ -319,6 +319,38 @@ fn test_memory_traps_on_growth_past_declared_maximum() -> Result<(), Error> {
     Ok(())
 }
 
+/// `trap_on_grow_failure` also traps on `memory.grow` past the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn test_memory_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
+    let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
+    let mut test = Test::new(1, 0, limits)?;
+    assert!(matches!(
+        test.memory_grow
+            .call(&mut test.store, -1)
+            .unwrap_err()
+            .as_trap_code(),
+        Some(TrapCode::GrowthOperationLimited)
+    ));
+    Ok(())
+}
+
+/// `trap_on_grow_failure` also traps on `table.grow` past the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn test_table_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
+    let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
+    let mut test = Test::new(0, 1, limits)?;
+    assert!(matches!(
+        test.table_grow
+            .call(&mut test.store, -1)
+            .unwrap_err()
+            .as_trap_code(),
+        Some(TrapCode::GrowthOperationLimited)
+    ));
+    Ok(())
+}
+
 /// Records `(current, desired, maximum)` of every growth request and allows them iff `allow`.
 #[derive(Default)]
 struct GrowRecorder {
