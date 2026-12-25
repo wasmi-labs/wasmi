@@ -137,21 +137,19 @@ impl Table {
         fuel: Option<&mut Fuel>,
         limiter: &mut ResourceLimiterRef<'_>,
     ) -> Result<u64, TableError> {
-        let Ok(delta_size) = usize::try_from(delta) else {
-            return Err(TableError::GrowOutOfBounds);
-        };
-        let Some(desired) = self.size().checked_add(delta) else {
-            return Err(TableError::GrowOutOfBounds);
-        };
-        let max_size = self.ty.index_ty().max_size();
-        if u128::from(desired) >= max_size {
-            return Err(TableError::GrowOutOfBounds);
-        }
+        let notify_limiter =
+            |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {
+                if let Some(limiter) = limiter.as_resource_limiter() {
+                    limiter.table_grow_failed(error)?;
+                }
+                Err(error)
+            };
         let current = self.elements.len();
-        let Ok(desired) = usize::try_from(desired) else {
-            return Err(TableError::GrowOutOfBounds);
-        };
         let maximum = usize::try_from(self.ty.maximum_size()).ok();
+        let delta_size = usize::try_from(delta).unwrap_or(usize::MAX);
+        let Some(desired) = current.checked_add(delta_size) else {
+            return notify_limiter(limiter, TableError::GrowOutOfBounds);
+        };
 
         // ResourceLimiter gets first look at the request.
         if let Some(limiter) = limiter.as_resource_limiter()
@@ -163,13 +161,6 @@ impl Table {
             // The `ResourceLimiter` has already had a chance to reject this.
             return Ok(self.size());
         }
-        let notify_limiter =
-            |limiter: &mut ResourceLimiterRef<'_>, error: TableError| -> Result<u64, TableError> {
-                if let Some(limiter) = limiter.as_resource_limiter() {
-                    limiter.table_grow_failed(error)?;
-                }
-                Err(error)
-            };
         if let Some(maximum) = maximum
             && desired > maximum
         {
