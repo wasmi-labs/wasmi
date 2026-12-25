@@ -288,13 +288,13 @@ impl MemoryType {
         self.inner.absolute_max()
     }
 
-    /// Returns `true` if a linear memory of this type may have `byte_size` bytes.
+    /// Returns `false` if `byte_size` exceeds the bound for 32-bit memories with 1-byte pages.
     ///
-    /// 32-bit memories with 1-byte pages stay below `u32::MAX` bytes, so that
-    /// a successful `memory.grow` by 0 never returns `-1`, which signals failure.
+    /// Such memories stay below `u32::MAX` bytes, so that a successful `memory.grow` by 0
+    /// never returns `-1`, which signals failure. Other limits, such as the maximum, are not checked.
     pub(crate) fn allows_byte_size(self, byte_size: usize) -> bool {
         if self.page_size() != 1 || self.is_64() {
-            // Memories without `(pagesize 1)` and 64-bit memories allow any size.
+            // Memories without `(pagesize 1)` and 64-bit memories have no such bound.
             return true;
         }
         (byte_size as u64) < u64::from(u32::MAX)
