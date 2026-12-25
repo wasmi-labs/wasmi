@@ -79,10 +79,7 @@ impl Memory {
         let Ok(min_size) = usize::try_from(min_size) else {
             return Err(MemoryError::MinimumSizeOverflow);
         };
-        let max_size = memory_type
-            .maximum_byte_size()
-            .ok()
-            .and_then(|max| usize::try_from(max).ok());
+        let max_size = Self::maximum_byte_size(memory_type);
 
         if let Some(limiter) = limiter.as_resource_limiter()
             && !limiter.memory_growing(0, min_size, max_size)?
@@ -148,6 +145,14 @@ impl Memory {
         bytes
     }
 
+    /// Returns the maximum size in bytes of a linear memory of type `memory_type`.
+    ///
+    /// Returns `None` if it does not fit into `usize`.
+    fn maximum_byte_size(memory_type: MemoryType) -> Option<usize> {
+        let maximum = memory_type.maximum_byte_size().ok()?;
+        usize::try_from(maximum).ok()
+    }
+
     /// Returns `true` if a linear memory of type `memory_type` may grow to `byte_size`.
     ///
     /// 32-bit memories with 1-byte pages stay below `u32::MAX` bytes, so that
@@ -185,11 +190,7 @@ impl Memory {
         }
 
         let current_byte_size = self.size_in_bytes() as usize;
-        let maximum_byte_size = self
-            .memory_type
-            .maximum_byte_size()
-            .ok()
-            .and_then(|max| usize::try_from(max).ok());
+        let maximum_byte_size = Self::maximum_byte_size(self.memory_type);
         let current_size = self.size();
         let Some(desired_size) = current_size.checked_add(additional) else {
             return Err(MemoryError::OutOfBoundsGrowth);
