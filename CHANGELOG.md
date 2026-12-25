@@ -36,6 +36,9 @@ Dates in this file are formattes as `YYYY-MM-DD`.
 - `ResourceLimiter::{memory,table}_growing` now receive the index type's maximum as `maximum` if none is declared. [#2197]
   - `maximum` is now `None` only if the maximum does not fit into `usize`, instead of being clipped to `usize::MAX`.
   - This mirrors Wasmtime.
+- The `ResourceLimiter` is now also told about growth past the index type's maximum. [#TODO]
+  - Such growth still fails, now calling `{memory,table}_grow_failed`, so `StoreLimits::trap_on_grow_failure` traps on it.
+  - This mirrors Wasmtime.
 - Bumped the minimum supported Rust version (MSRV) from Rust 1.86 to Rust 1.95.
   - PR to bump Rust 1.86 to Rust 1.93: [#2159]
   - PR to bump Rust 1.93 to Rust 1.95: [#2169]
