@@ -180,7 +180,7 @@ impl Memory {
         let current_byte_size = self.size_in_bytes() as usize;
         let maximum_byte_size = Self::maximum_byte_size(self.memory_type);
         let current_size = self.size();
-        let bytes_per_page = 1_usize << self.memory_type.page_size_log2();
+        let bytes_per_page = self.memory_type.page_size() as usize;
         // `None` if the desired size does not fit into `usize`.
         let desired_byte_size = usize::try_from(additional)
             .ok()
