@@ -511,3 +511,20 @@ fn memory64_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Er
     let maximum = usize::try_from(u64::MAX).ok();
     assert_grow_request(wasm, (1, 2, maximum))
 }
+
+/// A declared maximum that does not fit into `usize` is reported as `None`.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn memory64_grow_reports_none_for_maximum_exceeding_usize() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (memory i64 1 0x1_0000_0000_0000)
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (memory.grow (i64.const 1)))
+            )
+        )
+    "#;
+    // `2^48` pages of 64KiB are `2^64` bytes, which exceeds `usize` on all supported hosts.
+    assert_grow_request(wasm, (1 << 16, 2 << 16, None))
+}
