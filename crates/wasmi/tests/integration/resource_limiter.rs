@@ -350,7 +350,9 @@ impl ResourceLimiter for GrowRecorder {
 
 /// Instantiates `wasm` with a [`GrowRecorder`] and returns its `grow` export.
 fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(), i32>), Error> {
-    let engine = Engine::default();
+    let mut config = Config::default();
+    config.wasm_custom_page_sizes(true);
+    let engine = Engine::new(&config);
     let mut store = Store::new(
         &engine,
         GrowRecorder {
@@ -397,4 +399,132 @@ fn table_grow_by_zero_notifies_limiter() -> Result<(), Error> {
     assert_eq!(grow.call(&mut store, ())?, -1);
     assert_eq!(store.data().requests, [request, request]);
     Ok(())
+}
+
+/// Asserts that `grow` in `wasm` grows by 1 and reports `request` to the limiter.
+#[track_caller]
+fn assert_grow_request(wasm: &str, request: (usize, usize, Option<usize>)) -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(wasm)?;
+    assert_eq!(grow.call(&mut store, ())?, 1);
+    assert_eq!(store.data().requests, [request]);
+    Ok(())
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (memory 1)
+            (func (export "grow") (result i32)
+                (memory.grow (i32.const 1))
+            )
+        )
+    "#;
+    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
+    let maximum = usize::try_from(1_u64 << 32).ok();
+    assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn table_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (table 1 funcref)
+            (func (export "grow") (result i32)
+                (table.grow (ref.null func) (i32.const 1))
+            )
+        )
+    "#;
+    let maximum = usize::try_from(u32::MAX).ok();
+    assert_grow_request(wasm, (1, 2, maximum))
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn memory64_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (memory i64 1)
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (memory.grow (i64.const 1)))
+            )
+        )
+    "#;
+    // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
+    let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
+    assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn table64_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (table i64 1 funcref)
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (table.grow (ref.null func) (i64.const 1)))
+            )
+        )
+    "#;
+    let maximum = usize::try_from(u64::MAX).ok();
+    assert_grow_request(wasm, (1, 2, maximum))
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (memory 1 (pagesize 1))
+            (func (export "grow") (result i32)
+                (memory.grow (i32.const 1))
+            )
+        )
+    "#;
+    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
+    let maximum = usize::try_from(1_u64 << 32).ok();
+    assert_grow_request(wasm, (1, 2, maximum))
+}
+
+/// Without a declared maximum the limiter receives the index type's maximum.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn memory64_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (memory i64 1 (pagesize 1))
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (memory.grow (i64.const 1)))
+            )
+        )
+    "#;
+    let maximum = usize::try_from(u64::MAX).ok();
+    assert_grow_request(wasm, (1, 2, maximum))
+}
+
+/// A declared maximum that does not fit into `usize` is reported as `None`.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn memory64_grow_reports_none_for_maximum_exceeding_usize() -> Result<(), Error> {
+    let wasm = r#"
+        (module
+            (memory i64 1 0x1_0000_0000_0000)
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (memory.grow (i64.const 1)))
+            )
+        )
+    "#;
+    // `2^48` pages of 64KiB are `2^64` bytes, which exceeds `usize` on all supported hosts.
+    assert_grow_request(wasm, (1 << 16, 2 << 16, None))
 }

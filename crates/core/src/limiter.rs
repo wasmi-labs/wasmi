@@ -49,12 +49,11 @@ pub trait ResourceLimiter {
     ///
     /// * `current` is the current size of the linear memory in bytes.
     /// * `desired` is the desired size of the linear memory in bytes.
-    /// * `maximum` is either the linear memory's maximum or a maximum from an
-    ///   instance allocator, also in bytes. A value of `None`
-    ///   indicates that the linear memory is unbounded.
+    /// * `maximum` is the linear memory's maximum in bytes or, if it has none, an upper
+    ///   bound given by its index type. It is `None` if that value does not fit into `usize`.
     ///
     /// The `current` and `desired` amounts are guaranteed to always be
-    /// multiples of the WebAssembly page size, 64KiB.
+    /// multiples of the linear memory's page size.
     ///
     /// This is also called when growing by 0, with `desired` equal to `current`.
     /// Returning `Ok(false)` then makes the growth fail, too.
@@ -96,8 +95,8 @@ pub trait ResourceLimiter {
     ///
     /// * `current` is the current number of elements in the table.
     /// * `desired` is the desired number of elements in the table.
-    /// * `maximum` is either the table's maximum or a maximum from an instance
-    ///   allocator.  A value of `None` indicates that the table is unbounded.
+    /// * `maximum` is the table's maximum or, if it has none, the maximum allowed
+    ///   by its index type. It is `None` if that value does not fit into `usize`.
     ///
     /// This is also called when growing by 0, with `desired` equal to `current`.
     /// Returning `Ok(false)` then makes the growth fail, too.

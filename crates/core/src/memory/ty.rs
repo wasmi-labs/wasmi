@@ -33,12 +33,11 @@ impl MemoryTypeInner {
         Ok(min << self.page_size_log2)
     }
 
-    /// Returns the maximum size, in bytes, that the linear memory must have.
+    /// Returns the maximum size, in bytes, that the linear memory may have.
     ///
     /// # Note
     ///
-    /// If the maximum size of a memory type is not specified a concrete
-    /// maximum value is returned dependent on the index type of the memory type.
+    /// Without a declared maximum this is an upper bound given by the index type.
     ///
     /// # Errors
     ///
@@ -54,7 +53,11 @@ impl MemoryTypeInner {
                 }
                 Ok(max << self.page_size_log2)
             }
-            None => Ok(self.max_size_based_on_index_type()),
+            None => match self.index_type {
+                IndexType::I32 => Ok(1 << 32),
+                // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
+                IndexType::I64 => Ok((1 << 64) - u128::from(self.page_size())),
+            },
         }
     }
 
@@ -269,24 +272,20 @@ impl MemoryType {
         self.inner.minimum_byte_size()
     }
 
+    /// Returns the maximum size, in bytes, that the linear memory may have.
+    ///
+    /// Without a declared maximum this is an upper bound given by the index type.
+    ///
+    /// # Errors
+    ///
+    /// If the calculation of the declared maximum size overflows the index type.
+    pub(crate) fn maximum_byte_size(self) -> Result<u128, SizeOverflow> {
+        self.inner.maximum_byte_size()
+    }
+
     /// Returns the absolute maximum size in pages that a linear memory is allowed to have.
     pub(crate) fn absolute_max(&self) -> u128 {
         self.inner.absolute_max()
-    }
-
-    /// Returns the maximum size of a linear memory of this type in bytes if any.
-    ///
-    /// # Note
-    ///
-    /// We have to clip `max_size` at [`usize::MAX`] since we do not want to
-    /// error if the system limits are overflown here. This is because Wasm
-    /// memories grow lazily and thus creation of memories which have a max
-    /// size that overflows system limits are valid as long as they do not
-    /// grow beyond those limits.
-    pub(crate) fn maximum_size_in_bytes(self) -> Option<u128> {
-        let max_pages = self.maximum()?;
-        let max_bytes = u128::from(max_pages) << self.page_size_log2();
-        Some(max_bytes)
     }
 
     /// Returns `true` if the [`MemoryType`] is a subtype of the `other` [`MemoryType`].
