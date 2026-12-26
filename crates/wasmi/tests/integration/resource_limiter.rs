@@ -17,7 +17,7 @@ use wasmi::{
     TableType,
     TrapCode,
     TypedFunc,
-    errors::{ErrorKind, InstantiationError, LimiterError},
+    errors::{ErrorKind, InstantiationError, LimiterError, MemoryError},
 };
 
 /// Setup [`Engine`] and [`Store`] for resource limiting.
@@ -324,6 +324,7 @@ fn test_memory_traps_on_growth_past_declared_maximum() -> Result<(), Error> {
 struct GrowRecorder {
     requests: Vec<(usize, usize, Option<usize>)>,
     allow: bool,
+    memory_grow_failures: usize,
 }
 
 impl ResourceLimiter for GrowRecorder {
@@ -335,6 +336,11 @@ impl ResourceLimiter for GrowRecorder {
     ) -> Result<bool, LimiterError> {
         self.requests.push((current, desired, maximum));
         Ok(self.allow)
+    }
+
+    fn memory_grow_failed(&mut self, _error: MemoryError) -> Result<(), LimiterError> {
+        self.memory_grow_failures += 1;
+        Ok(())
     }
 
     fn table_growing(
@@ -527,4 +533,77 @@ fn memory64_grow_reports_none_for_maximum_exceeding_usize() -> Result<(), Error>
     "#;
     // `2^48` pages of 64KiB are `2^64` bytes, which exceeds `usize` on all supported hosts.
     assert_grow_request(wasm, (1 << 16, 2 << 16, None))
+}
+
+/// 32-bit memories with 1-byte pages may grow to `u32::MAX - 1` bytes but not to `u32::MAX` bytes.
+///
+/// Growing to `u32::MAX` bytes fails before the limiter is asked.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_with_1_byte_pages_stays_below_u32_max_bytes() -> Result<(), Error> {
+    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
+    let maximum = usize::try_from(1_u64 << 32).ok();
+    let (mut store, grow) = grow_recorder_setup(
+        r#"
+        (module
+            (memory 1 (pagesize 1))
+            (func (export "grow") (result i32)
+                (memory.grow (i32.const 0xFFFF_FFFD))
+            )
+        )
+    "#,
+    )?;
+    // Deny the request so that no memory is allocated.
+    store.data_mut().allow = false;
+    assert_eq!(grow.call(&mut store, ())?, -1);
+    assert_eq!(store.data().requests, [(1, 0xFFFF_FFFE, maximum)]);
+    assert_eq!(store.data().memory_grow_failures, 0);
+
+    let (mut store, grow) = grow_recorder_setup(
+        r#"
+        (module
+            (memory 1 (pagesize 1))
+            (func (export "grow") (result i32)
+                (memory.grow (i32.const 0xFFFF_FFFE))
+            )
+        )
+    "#,
+    )?;
+    store.data_mut().allow = false;
+    assert_eq!(grow.call(&mut store, ())?, -1);
+    assert_eq!(store.data().requests, []);
+    assert_eq!(store.data().memory_grow_failures, 1);
+    Ok(())
+}
+
+/// A 32-bit memory with 1-byte pages of `u32::MAX` bytes fails to instantiate after asking the limiter.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+fn memory_with_1_byte_pages_of_u32_max_bytes_fails_to_instantiate() -> Result<(), Error> {
+    let mut config = Config::default();
+    config.wasm_custom_page_sizes(true);
+    let engine = Engine::new(&config);
+    let mut store = Store::new(
+        &engine,
+        GrowRecorder {
+            allow: true,
+            ..GrowRecorder::default()
+        },
+    );
+    store.limiter(|recorder| recorder);
+    let module = Module::new(&engine, r#"(module (memory 0xFFFF_FFFF (pagesize 1)))"#)?;
+    let error = Linker::new(&engine)
+        .instantiate_and_start(&mut store, &module)
+        .unwrap_err();
+    assert!(matches!(
+        error.kind(),
+        ErrorKind::Instantiation(InstantiationError::FailedToInstantiateMemory(
+            MemoryError::MinimumSizeOverflow
+        ))
+    ));
+    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
+    let maximum = usize::try_from(1_u64 << 32).ok();
+    assert_eq!(store.data().requests, [(0, 0xFFFF_FFFF, maximum)]);
+    assert_eq!(store.data().memory_grow_failures, 0);
+    Ok(())
 }
