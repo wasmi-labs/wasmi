@@ -80,6 +80,14 @@ impl Test {
             table_size,
         })
     }
+
+    fn memory_size(&mut self) -> Result<i32, Error> {
+        self.memory_size.call(&mut self.store, ())
+    }
+
+    fn memory_grow(&mut self, delta: i32) -> Result<i32, Error> {
+        self.memory_grow.call(&mut self.store, delta)
+    }
 }
 
 #[test]
@@ -131,15 +139,15 @@ fn test_memory_does_not_grow_on_limited_growth() -> Result<(), Error> {
     // trap on failure, which is exercised by the next test below.
 
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 2);
+    assert_eq!(test.memory_size()?, 2);
     // First memory.grow doesn't hit the limit, so succeeds, returns previous size.
-    assert_eq!(test.memory_grow.call(&mut test.store, 1)?, 2);
+    assert_eq!(test.memory_grow(1)?, 2);
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 3);
+    assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, but returns Ok(-1)
-    assert_eq!(test.memory_grow.call(&mut test.store, 1)?, -1);
+    assert_eq!(test.memory_grow(1)?, -1);
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 3);
+    assert_eq!(test.memory_size()?, 3);
     Ok(())
 }
 
@@ -152,21 +160,18 @@ fn test_memory_traps_on_limited_growth() -> Result<(), Error> {
         .build();
     let mut test = Test::new(2, 0, limits)?;
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 2);
+    assert_eq!(test.memory_size()?, 2);
     // First memory.grow doesn't hit the limit, so succeeds, returns previous size.
-    assert_eq!(test.memory_grow.call(&mut test.store, 1)?, 2);
+    assert_eq!(test.memory_grow(1)?, 2);
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 3);
+    assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, and we've configured it to trap.
     assert!(matches!(
-        test.memory_grow
-            .call(&mut test.store, 1)
-            .unwrap_err()
-            .as_trap_code(),
+        test.memory_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
     ));
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 0x3);
+    assert_eq!(test.memory_size()?, 0x3);
     Ok(())
 }
 
@@ -326,10 +331,7 @@ fn test_memory_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
     let mut test = Test::new(1, 0, limits)?;
     assert!(matches!(
-        test.memory_grow
-            .call(&mut test.store, -1)
-            .unwrap_err()
-            .as_trap_code(),
+        test.memory_grow(-1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
     ));
     Ok(())
