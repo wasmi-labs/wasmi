@@ -138,15 +138,12 @@ fn test_memory_does_not_grow_on_limited_growth() -> Result<(), Error> {
     // to return -1 and not-grow the underlying memory. We also have the option to
     // trap on failure, which is exercised by the next test below.
 
-    // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 2);
     // First memory.grow doesn't hit the limit, so succeeds, returns previous size.
     assert_eq!(test.memory_grow(1)?, 2);
-    // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, but returns Ok(-1)
     assert_eq!(test.memory_grow(1)?, -1);
-    // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 3);
     Ok(())
 }
@@ -159,18 +156,15 @@ fn test_memory_traps_on_limited_growth() -> Result<(), Error> {
         .trap_on_grow_failure(true)
         .build();
     let mut test = Test::new(2, 0, limits)?;
-    // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 2);
     // First memory.grow doesn't hit the limit, so succeeds, returns previous size.
     assert_eq!(test.memory_grow(1)?, 2);
-    // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, and we've configured it to trap.
     assert_eq!(
         test.memory_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
     );
-    // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 3);
     Ok(())
 }
@@ -184,15 +178,12 @@ fn test_table_does_not_grow_on_limited_growth() -> Result<(), Error> {
     // to return -1 and not-grow the underlying table. We also have the option to
     // trap on failure, which is exercised by the next test below.
 
-    // Check table size is what we expect.
     assert_eq!(test.table_size()?, 99);
     // First table.grow doesn't hit the limit, so succeeds, returns previous size.
     assert_eq!(test.table_grow(1)?, 99);
-    // Check table size is what we expect.
     assert_eq!(test.table_size()?, 100);
     // Second call goes past the limit, so fails to grow the table, but returns Ok(-1)
     assert_eq!(test.table_grow(1)?, -1);
-    // Check table size is what we expect.
     assert_eq!(test.table_size()?, 100);
     Ok(())
 }
@@ -205,18 +196,15 @@ fn test_table_traps_on_limited_growth() -> Result<(), Error> {
         .trap_on_grow_failure(true)
         .build();
     let mut test = Test::new(0, 99, limits)?;
-    // Check table size is what we expect.
     assert_eq!(test.table_size()?, 99);
     // First table.grow doesn't hit the limit, so succeeds, returns previous size.
     assert_eq!(test.table_grow(1)?, 99);
-    // Check table size is what we expect.
     assert_eq!(test.table_size()?, 100);
     // Second call goes past the limit, so fails to grow the table, and we've configured it to trap.
     assert_eq!(
         test.table_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
     );
-    // Check table size is what we expect.
     assert_eq!(test.table_size()?, 100);
     Ok(())
 }
