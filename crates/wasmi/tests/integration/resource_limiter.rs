@@ -17,7 +17,7 @@ use wasmi::{
     TableType,
     TrapCode,
     TypedFunc,
-    errors::{ErrorKind, InstantiationError, LimiterError, MemoryError},
+    errors::{ErrorKind, InstantiationError, LimiterError, MemoryError, TableError},
 };
 
 /// Setup [`Engine`] and [`Store`] for resource limiting.
@@ -357,6 +357,7 @@ struct GrowRecorder {
     requests: Vec<(usize, usize, Option<usize>)>,
     allow: bool,
     memory_grow_failures: usize,
+    table_grow_failures: usize,
 }
 
 impl ResourceLimiter for GrowRecorder {
@@ -383,6 +384,11 @@ impl ResourceLimiter for GrowRecorder {
     ) -> Result<bool, LimiterError> {
         self.requests.push((current, desired, maximum));
         Ok(self.allow)
+    }
+
+    fn table_grow_failed(&mut self, _error: TableError) -> Result<(), LimiterError> {
+        self.table_grow_failures += 1;
+        Ok(())
     }
 }
 
@@ -514,6 +520,54 @@ fn table64_grow_reports_index_type_maximum() -> Result<(), Error> {
     "#;
     let maximum = usize::try_from(u64::MAX).ok();
     assert_grow_request(wasm, (1, 2, maximum))
+}
+
+/// Growth past `usize` is reported to the limiter as the largest page-aligned `usize` and then fails.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn memory64_grow_past_usize_reports_largest_aligned_size() -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(
+        r#"
+        (module
+            (memory i64 1)
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (memory.grow (i64.const -1)))
+            )
+        )
+    "#,
+    )?;
+    let largest_aligned_byte_size = usize::MAX - (1 << 16) + 1;
+    // `None` on 32-bit hosts, where the index type's maximum does not fit into `usize`.
+    let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
+    assert_eq!(grow.call(&mut store, ())?, -1);
+    assert_eq!(
+        store.data().requests,
+        [(1 << 16, largest_aligned_byte_size, maximum)]
+    );
+    assert_eq!(store.data().memory_grow_failures, 1);
+    Ok(())
+}
+
+/// Table growth whose new size overflows `usize` fails without asking the limiter.
+#[test]
+#[cfg_attr(not(feature = "wat"), ignore)]
+#[cfg_attr(not(feature = "memory64"), ignore)]
+fn table64_grow_past_usize_fails_without_asking_limiter() -> Result<(), Error> {
+    let (mut store, grow) = grow_recorder_setup(
+        r#"
+        (module
+            (table i64 1 funcref)
+            (func (export "grow") (result i32)
+                (i32.wrap_i64 (table.grow (ref.null func) (i64.const -1)))
+            )
+        )
+    "#,
+    )?;
+    assert_eq!(grow.call(&mut store, ())?, -1);
+    assert_eq!(store.data().requests, []);
+    assert_eq!(store.data().table_grow_failures, 1);
+    Ok(())
 }
 
 /// Without a declared maximum the limiter receives the index type's maximum.
