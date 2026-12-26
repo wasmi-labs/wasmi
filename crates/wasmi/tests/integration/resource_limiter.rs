@@ -64,14 +64,10 @@ impl Test {
         let (mut store, linker) = test_setup(limits);
         let module = create_module(&store, wasm.as_bytes())?;
         let instance = linker.instantiate_and_start(&mut store, &module)?;
-        let memory_grow = instance.get_func(&store, "memory_grow").unwrap();
-        let memory_size = instance.get_func(&store, "memory_size").unwrap();
-        let table_grow = instance.get_func(&store, "table_grow").unwrap();
-        let table_size = instance.get_func(&store, "table_size").unwrap();
-        let memory_grow = memory_grow.typed::<i32, i32>(&store)?;
-        let memory_size = memory_size.typed::<(), i32>(&store)?;
-        let table_grow = table_grow.typed::<i32, i32>(&store)?;
-        let table_size = table_size.typed::<(), i32>(&store)?;
+        let memory_grow = instance.get_typed_func::<i32, i32>(&store, "memory_grow")?;
+        let memory_size = instance.get_typed_func::<(), i32>(&store, "memory_size")?;
+        let table_grow = instance.get_typed_func::<i32, i32>(&store, "table_grow")?;
+        let table_size = instance.get_typed_func::<(), i32>(&store, "table_size")?;
         Ok(Self {
             store,
             memory_grow,
