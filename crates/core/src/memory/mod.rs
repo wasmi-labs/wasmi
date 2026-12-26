@@ -188,7 +188,8 @@ impl Memory {
             .and_then(|additional_bytes| additional_bytes.checked_add(current_byte_size));
         // Oversized requests are reported as the largest page-aligned `usize`,
         // so that the `ResourceLimiter` is told about them, too.
-        let capped_byte_size = desired_byte_size.unwrap_or(0_usize.wrapping_sub(bytes_per_page));
+        let largest_aligned_byte_size = usize::MAX - bytes_per_page + 1;
+        let capped_byte_size = desired_byte_size.unwrap_or(largest_aligned_byte_size);
         if !self.memory_type.allows_byte_size(capped_byte_size) {
             return notify_limiter(limiter, MemoryError::OutOfBoundsGrowth);
         }
