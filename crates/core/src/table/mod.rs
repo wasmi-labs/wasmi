@@ -146,6 +146,7 @@ impl Table {
             };
         let current = self.elements.len();
         let maximum = usize::try_from(self.ty.maximum_size()).ok();
+        // Saturating is fine: growth by a `delta` that does not fit into `usize` always fails.
         let delta_size = usize::try_from(delta).unwrap_or(usize::MAX);
         let Some(desired) = current.checked_add(delta_size) else {
             return notify_limiter(limiter, TableError::GrowOutOfBounds);
