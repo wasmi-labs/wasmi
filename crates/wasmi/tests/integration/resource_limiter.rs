@@ -170,10 +170,10 @@ fn test_memory_traps_on_limited_growth() -> Result<(), Error> {
     // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, and we've configured it to trap.
-    assert!(matches!(
+    assert_eq!(
         test.memory_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     // Check memory size is what we expect.
     assert_eq!(test.memory_size()?, 0x3);
     Ok(())
@@ -216,10 +216,10 @@ fn test_table_traps_on_limited_growth() -> Result<(), Error> {
     // Check table size is what we expect.
     assert_eq!(test.table_size()?, 100);
     // Second call goes past the limit, so fails to grow the table, and we've configured it to trap.
-    assert!(matches!(
+    assert_eq!(
         test.table_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     // Check table size is what we expect.
     assert_eq!(test.table_size()?, 100);
     Ok(())
@@ -318,10 +318,10 @@ fn test_memory_traps_on_growth_past_declared_maximum() -> Result<(), Error> {
     )?;
     let instance = linker.instantiate_and_start(&mut store, &module)?;
     let grow = instance.get_typed_func::<(), i32>(&store, "grow")?;
-    assert!(matches!(
+    assert_eq!(
         grow.call(&mut store, ()).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     Ok(())
 }
 
@@ -331,10 +331,10 @@ fn test_memory_traps_on_growth_past_declared_maximum() -> Result<(), Error> {
 fn test_memory_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
     let mut test = Test::new(1, 0, limits)?;
-    assert!(matches!(
+    assert_eq!(
         test.memory_grow(-1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     Ok(())
 }
 
@@ -344,10 +344,10 @@ fn test_memory_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
 fn test_table_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
     let mut test = Test::new(0, 1, limits)?;
-    assert!(matches!(
+    assert_eq!(
         test.table_grow(-1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     Ok(())
 }
 
