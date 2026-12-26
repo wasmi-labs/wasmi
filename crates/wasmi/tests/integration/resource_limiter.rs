@@ -48,7 +48,7 @@ struct Test {
 }
 
 impl Test {
-    fn new(mem_pages: i32, table_elts: i32, limits: StoreLimits) -> Result<Self, Error> {
+    fn new(mem_pages: u32, table_elts: u32, limits: StoreLimits) -> Result<Self, Error> {
         let wasm = format!(
             r#"
             (module
