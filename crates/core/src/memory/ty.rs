@@ -283,11 +283,6 @@ impl MemoryType {
         self.inner.maximum_byte_size()
     }
 
-    /// Returns the absolute maximum size in pages that a linear memory is allowed to have.
-    pub(crate) fn absolute_max(&self) -> u128 {
-        self.inner.absolute_max()
-    }
-
     /// Returns `false` if `byte_size` exceeds the bound for 32-bit memories with 1-byte pages.
     ///
     /// Such memories stay below `u32::MAX` bytes, so that a successful `memory.grow` by 0
