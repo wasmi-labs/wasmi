@@ -460,6 +460,21 @@ fn assert_grow_request(wasm: &str, request: (usize, usize, Option<usize>)) -> Re
     Ok(())
 }
 
+/// The index type's maximum byte size of 32-bit memories.
+///
+/// `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
+fn memory32_maximum() -> Option<usize> {
+    usize::try_from(1_u64 << 32).ok()
+}
+
+/// The index type's maximum byte size of 64-bit memories with 64KiB pages.
+///
+/// `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
+/// `None` on 32-bit hosts, where it does not fit into `usize`.
+fn memory64_maximum() -> Option<usize> {
+    usize::try_from(u64::MAX - (1 << 16) + 1).ok()
+}
+
 /// Without a declared maximum the limiter receives the index type's maximum.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
@@ -472,8 +487,7 @@ fn memory_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
 }
 
@@ -506,8 +520,7 @@ fn memory64_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
-    let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
+    let maximum = memory64_maximum();
     assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
 }
 
@@ -544,8 +557,7 @@ fn memory64_grow_past_usize_reports_largest_aligned_size() -> Result<(), Error> 
     "#,
     )?;
     let largest_aligned_byte_size = usize::MAX - (1 << 16) + 1;
-    // `None` on 32-bit hosts, where the index type's maximum does not fit into `usize`.
-    let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
+    let maximum = memory64_maximum();
     assert_eq!(grow.call(&mut store, ())?, -1);
     assert_eq!(
         store.data().requests,
@@ -588,8 +600,7 @@ fn memory_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Erro
             )
         )
     "#;
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     assert_grow_request(wasm, (1, 2, maximum))
 }
 
@@ -633,8 +644,7 @@ fn memory64_grow_reports_none_for_maximum_exceeding_usize() -> Result<(), Error>
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
 fn memory_with_1_byte_pages_stays_below_u32_max_bytes() -> Result<(), Error> {
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     let (mut store, grow) = grow_recorder_setup(
         r#"
         (module
@@ -686,8 +696,7 @@ fn memory_with_1_byte_pages_of_u32_max_bytes_fails_to_instantiate() -> Result<()
             MemoryError::MinimumSizeOverflow
         ))
     ));
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     assert_eq!(store.data().requests, [(0, 0xFFFF_FFFF, maximum)]);
     assert_eq!(store.data().memory_grow_failures, 0);
     Ok(())
