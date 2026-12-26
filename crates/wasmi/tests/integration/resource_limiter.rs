@@ -31,10 +31,6 @@ fn test_setup(limits: StoreLimits) -> (Store<StoreLimits>, Linker<StoreLimits>) 
 }
 
 /// Compiles the `wasm` encoded bytes into a [`Module`].
-///
-/// # Panics
-///
-/// If an error occurred upon module compilation, validation or translation.
 fn create_module(store: &Store<StoreLimits>, bytes: &[u8]) -> Result<Module, Error> {
     Module::new(store.engine(), bytes)
 }
@@ -48,7 +44,7 @@ struct Test {
 }
 
 impl Test {
-    fn new(mem_pages: i32, table_elts: i32, limits: StoreLimits) -> Result<Self, Error> {
+    fn new(mem_pages: u32, table_elts: u32, limits: StoreLimits) -> Result<Self, Error> {
         let wasm = format!(
             r#"
             (module
@@ -64,14 +60,10 @@ impl Test {
         let (mut store, linker) = test_setup(limits);
         let module = create_module(&store, wasm.as_bytes())?;
         let instance = linker.instantiate_and_start(&mut store, &module)?;
-        let memory_grow = instance.get_func(&store, "memory_grow").unwrap();
-        let memory_size = instance.get_func(&store, "memory_size").unwrap();
-        let table_grow = instance.get_func(&store, "table_grow").unwrap();
-        let table_size = instance.get_func(&store, "table_size").unwrap();
-        let memory_grow = memory_grow.typed::<i32, i32>(&store)?;
-        let memory_size = memory_size.typed::<(), i32>(&store)?;
-        let table_grow = table_grow.typed::<i32, i32>(&store)?;
-        let table_size = table_size.typed::<(), i32>(&store)?;
+        let memory_grow = instance.get_typed_func::<i32, i32>(&store, "memory_grow")?;
+        let memory_size = instance.get_typed_func::<(), i32>(&store, "memory_size")?;
+        let table_grow = instance.get_typed_func::<i32, i32>(&store, "table_grow")?;
+        let table_size = instance.get_typed_func::<(), i32>(&store, "table_size")?;
         Ok(Self {
             store,
             memory_grow,
@@ -79,6 +71,22 @@ impl Test {
             table_grow,
             table_size,
         })
+    }
+
+    fn memory_size(&mut self) -> Result<i32, Error> {
+        self.memory_size.call(&mut self.store, ())
+    }
+
+    fn memory_grow(&mut self, delta: i32) -> Result<i32, Error> {
+        self.memory_grow.call(&mut self.store, delta)
+    }
+
+    fn table_size(&mut self) -> Result<i32, Error> {
+        self.table_size.call(&mut self.store, ())
+    }
+
+    fn table_grow(&mut self, delta: i32) -> Result<i32, Error> {
+        self.table_grow.call(&mut self.store, delta)
     }
 }
 
@@ -130,16 +138,13 @@ fn test_memory_does_not_grow_on_limited_growth() -> Result<(), Error> {
     // to return -1 and not-grow the underlying memory. We also have the option to
     // trap on failure, which is exercised by the next test below.
 
-    // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 2);
+    assert_eq!(test.memory_size()?, 2);
     // First memory.grow doesn't hit the limit, so succeeds, returns previous size.
-    assert_eq!(test.memory_grow.call(&mut test.store, 1)?, 2);
-    // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 3);
+    assert_eq!(test.memory_grow(1)?, 2);
+    assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, but returns Ok(-1)
-    assert_eq!(test.memory_grow.call(&mut test.store, 1)?, -1);
-    // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 3);
+    assert_eq!(test.memory_grow(1)?, -1);
+    assert_eq!(test.memory_size()?, 3);
     Ok(())
 }
 
@@ -151,22 +156,16 @@ fn test_memory_traps_on_limited_growth() -> Result<(), Error> {
         .trap_on_grow_failure(true)
         .build();
     let mut test = Test::new(2, 0, limits)?;
-    // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 2);
+    assert_eq!(test.memory_size()?, 2);
     // First memory.grow doesn't hit the limit, so succeeds, returns previous size.
-    assert_eq!(test.memory_grow.call(&mut test.store, 1)?, 2);
-    // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 3);
+    assert_eq!(test.memory_grow(1)?, 2);
+    assert_eq!(test.memory_size()?, 3);
     // Second call goes past the limit, so fails to grow the memory, and we've configured it to trap.
-    assert!(matches!(
-        test.memory_grow
-            .call(&mut test.store, 1)
-            .unwrap_err()
-            .as_trap_code(),
+    assert_eq!(
+        test.memory_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
-    // Check memory size is what we expect.
-    assert_eq!(test.memory_size.call(&mut test.store, ())?, 0x3);
+    );
+    assert_eq!(test.memory_size()?, 3);
     Ok(())
 }
 
@@ -179,16 +178,13 @@ fn test_table_does_not_grow_on_limited_growth() -> Result<(), Error> {
     // to return -1 and not-grow the underlying table. We also have the option to
     // trap on failure, which is exercised by the next test below.
 
-    // Check table size is what we expect.
-    assert_eq!(test.table_size.call(&mut test.store, ())?, 99);
+    assert_eq!(test.table_size()?, 99);
     // First table.grow doesn't hit the limit, so succeeds, returns previous size.
-    assert_eq!(test.table_grow.call(&mut test.store, 1)?, 99);
-    // Check table size is what we expect.
-    assert_eq!(test.table_size.call(&mut test.store, ())?, 100);
+    assert_eq!(test.table_grow(1)?, 99);
+    assert_eq!(test.table_size()?, 100);
     // Second call goes past the limit, so fails to grow the table, but returns Ok(-1)
-    assert_eq!(test.table_grow.call(&mut test.store, 1)?, -1);
-    // Check table size is what we expect.
-    assert_eq!(test.table_size.call(&mut test.store, ())?, 100);
+    assert_eq!(test.table_grow(1)?, -1);
+    assert_eq!(test.table_size()?, 100);
     Ok(())
 }
 
@@ -200,22 +196,16 @@ fn test_table_traps_on_limited_growth() -> Result<(), Error> {
         .trap_on_grow_failure(true)
         .build();
     let mut test = Test::new(0, 99, limits)?;
-    // Check table size is what we expect.
-    assert_eq!(test.table_size.call(&mut test.store, ())?, 99);
+    assert_eq!(test.table_size()?, 99);
     // First table.grow doesn't hit the limit, so succeeds, returns previous size.
-    assert_eq!(test.table_grow.call(&mut test.store, 1)?, 99);
-    // Check table size is what we expect.
-    assert_eq!(test.table_size.call(&mut test.store, ())?, 100);
+    assert_eq!(test.table_grow(1)?, 99);
+    assert_eq!(test.table_size()?, 100);
     // Second call goes past the limit, so fails to grow the table, and we've configured it to trap.
-    assert!(matches!(
-        test.table_grow
-            .call(&mut test.store, 1)
-            .unwrap_err()
-            .as_trap_code(),
+    assert_eq!(
+        test.table_grow(1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
-    // Check table size is what we expect.
-    assert_eq!(test.table_size.call(&mut test.store, ())?, 100);
+    );
+    assert_eq!(test.table_size()?, 100);
     Ok(())
 }
 
@@ -312,10 +302,10 @@ fn test_memory_traps_on_growth_past_declared_maximum() -> Result<(), Error> {
     )?;
     let instance = linker.instantiate_and_start(&mut store, &module)?;
     let grow = instance.get_typed_func::<(), i32>(&store, "grow")?;
-    assert!(matches!(
+    assert_eq!(
         grow.call(&mut store, ()).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     Ok(())
 }
 
@@ -325,13 +315,10 @@ fn test_memory_traps_on_growth_past_declared_maximum() -> Result<(), Error> {
 fn test_memory_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
     let mut test = Test::new(1, 0, limits)?;
-    assert!(matches!(
-        test.memory_grow
-            .call(&mut test.store, -1)
-            .unwrap_err()
-            .as_trap_code(),
+    assert_eq!(
+        test.memory_grow(-1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     Ok(())
 }
 
@@ -341,13 +328,10 @@ fn test_memory_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
 fn test_table_traps_on_growth_past_index_type_maximum() -> Result<(), Error> {
     let limits = StoreLimitsBuilder::new().trap_on_grow_failure(true).build();
     let mut test = Test::new(0, 1, limits)?;
-    assert!(matches!(
-        test.table_grow
-            .call(&mut test.store, -1)
-            .unwrap_err()
-            .as_trap_code(),
+    assert_eq!(
+        test.table_grow(-1).unwrap_err().as_trap_code(),
         Some(TrapCode::GrowthOperationLimited)
-    ));
+    );
     Ok(())
 }
 
@@ -392,8 +376,8 @@ impl ResourceLimiter for GrowRecorder {
     }
 }
 
-/// Instantiates `wasm` with a [`GrowRecorder`] and returns its `grow` export.
-fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(), i32>), Error> {
+/// Creates a [`Store`] with a [`GrowRecorder`] that allows all growth requests.
+fn grow_recorder_store() -> Store<GrowRecorder> {
     let mut config = Config::default();
     config.wasm_custom_page_sizes(true);
     let engine = Engine::new(&config);
@@ -405,8 +389,14 @@ fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(),
         },
     );
     store.limiter(|recorder| recorder);
-    let module = Module::new(&engine, wasm)?;
-    let instance = Linker::new(&engine).instantiate_and_start(&mut store, &module)?;
+    store
+}
+
+/// Instantiates `wasm` with a [`GrowRecorder`] and returns its `grow` export.
+fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(), i32>), Error> {
+    let mut store = grow_recorder_store();
+    let module = Module::new(store.engine(), wasm)?;
+    let instance = Linker::new(store.engine()).instantiate_and_start(&mut store, &module)?;
     let grow = instance.get_typed_func::<(), i32>(&store, "grow")?;
     // Instantiation itself consults the limiter; ignore those requests.
     store.data_mut().requests.clear();
@@ -454,6 +444,21 @@ fn assert_grow_request(wasm: &str, request: (usize, usize, Option<usize>)) -> Re
     Ok(())
 }
 
+/// The index type's maximum byte size of 32-bit memories.
+///
+/// `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
+fn memory32_maximum() -> Option<usize> {
+    usize::try_from(1_u64 << 32).ok()
+}
+
+/// The index type's maximum byte size of 64-bit memories with 64KiB pages.
+///
+/// `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
+/// `None` on 32-bit hosts, where it does not fit into `usize`.
+fn memory64_maximum() -> Option<usize> {
+    usize::try_from(u64::MAX - (1 << 16) + 1).ok()
+}
+
 /// Without a declared maximum the limiter receives the index type's maximum.
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
@@ -466,8 +471,7 @@ fn memory_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
 }
 
@@ -500,8 +504,7 @@ fn memory64_grow_reports_index_type_maximum() -> Result<(), Error> {
             )
         )
     "#;
-    // `2^64` does not fit into `u64`, so this is the largest page-aligned `u64`.
-    let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
+    let maximum = memory64_maximum();
     assert_grow_request(wasm, (1 << 16, 2 << 16, maximum))
 }
 
@@ -538,8 +541,7 @@ fn memory64_grow_past_usize_reports_largest_aligned_size() -> Result<(), Error> 
     "#,
     )?;
     let largest_aligned_byte_size = usize::MAX - (1 << 16) + 1;
-    // `None` on 32-bit hosts, where the index type's maximum does not fit into `usize`.
-    let maximum = usize::try_from(u64::MAX - (1 << 16) + 1).ok();
+    let maximum = memory64_maximum();
     assert_eq!(grow.call(&mut store, ())?, -1);
     assert_eq!(
         store.data().requests,
@@ -582,8 +584,7 @@ fn memory_with_1_byte_pages_grow_reports_index_type_maximum() -> Result<(), Erro
             )
         )
     "#;
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     assert_grow_request(wasm, (1, 2, maximum))
 }
 
@@ -627,8 +628,7 @@ fn memory64_grow_reports_none_for_maximum_exceeding_usize() -> Result<(), Error>
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
 fn memory_with_1_byte_pages_stays_below_u32_max_bytes() -> Result<(), Error> {
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     let (mut store, grow) = grow_recorder_setup(
         r#"
         (module
@@ -666,19 +666,12 @@ fn memory_with_1_byte_pages_stays_below_u32_max_bytes() -> Result<(), Error> {
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
 fn memory_with_1_byte_pages_of_u32_max_bytes_fails_to_instantiate() -> Result<(), Error> {
-    let mut config = Config::default();
-    config.wasm_custom_page_sizes(true);
-    let engine = Engine::new(&config);
-    let mut store = Store::new(
-        &engine,
-        GrowRecorder {
-            allow: true,
-            ..GrowRecorder::default()
-        },
-    );
-    store.limiter(|recorder| recorder);
-    let module = Module::new(&engine, r#"(module (memory 0xFFFF_FFFF (pagesize 1)))"#)?;
-    let error = Linker::new(&engine)
+    let mut store = grow_recorder_store();
+    let module = Module::new(
+        store.engine(),
+        r#"(module (memory 0xFFFF_FFFF (pagesize 1)))"#,
+    )?;
+    let error = Linker::new(store.engine())
         .instantiate_and_start(&mut store, &module)
         .unwrap_err();
     assert!(matches!(
@@ -687,8 +680,7 @@ fn memory_with_1_byte_pages_of_u32_max_bytes_fails_to_instantiate() -> Result<()
             MemoryError::MinimumSizeOverflow
         ))
     ));
-    // `None` on 32-bit hosts, where `2^32` does not fit into `usize`.
-    let maximum = usize::try_from(1_u64 << 32).ok();
+    let maximum = memory32_maximum();
     assert_eq!(store.data().requests, [(0, 0xFFFF_FFFF, maximum)]);
     assert_eq!(store.data().memory_grow_failures, 0);
     Ok(())
