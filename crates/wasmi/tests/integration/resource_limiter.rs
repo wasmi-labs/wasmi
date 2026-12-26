@@ -31,10 +31,6 @@ fn test_setup(limits: StoreLimits) -> (Store<StoreLimits>, Linker<StoreLimits>) 
 }
 
 /// Compiles the `wasm` encoded bytes into a [`Module`].
-///
-/// # Panics
-///
-/// If an error occurred upon module compilation, validation or translation.
 fn create_module(store: &Store<StoreLimits>, bytes: &[u8]) -> Result<Module, Error> {
     Module::new(store.engine(), bytes)
 }
