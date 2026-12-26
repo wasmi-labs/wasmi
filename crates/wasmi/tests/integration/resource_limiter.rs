@@ -171,7 +171,7 @@ fn test_memory_traps_on_limited_growth() -> Result<(), Error> {
         Some(TrapCode::GrowthOperationLimited)
     );
     // Check memory size is what we expect.
-    assert_eq!(test.memory_size()?, 0x3);
+    assert_eq!(test.memory_size()?, 3);
     Ok(())
 }
 
