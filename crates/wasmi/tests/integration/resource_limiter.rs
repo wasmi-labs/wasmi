@@ -392,8 +392,8 @@ impl ResourceLimiter for GrowRecorder {
     }
 }
 
-/// Instantiates `wasm` with a [`GrowRecorder`] and returns its `grow` export.
-fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(), i32>), Error> {
+/// Creates a [`Store`] with a [`GrowRecorder`] that allows all growth requests.
+fn grow_recorder_store() -> Store<GrowRecorder> {
     let mut config = Config::default();
     config.wasm_custom_page_sizes(true);
     let engine = Engine::new(&config);
@@ -405,8 +405,14 @@ fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(),
         },
     );
     store.limiter(|recorder| recorder);
-    let module = Module::new(&engine, wasm)?;
-    let instance = Linker::new(&engine).instantiate_and_start(&mut store, &module)?;
+    store
+}
+
+/// Instantiates `wasm` with a [`GrowRecorder`] and returns its `grow` export.
+fn grow_recorder_setup(wasm: &str) -> Result<(Store<GrowRecorder>, TypedFunc<(), i32>), Error> {
+    let mut store = grow_recorder_store();
+    let module = Module::new(store.engine(), wasm)?;
+    let instance = Linker::new(store.engine()).instantiate_and_start(&mut store, &module)?;
     let grow = instance.get_typed_func::<(), i32>(&store, "grow")?;
     // Instantiation itself consults the limiter; ignore those requests.
     store.data_mut().requests.clear();
@@ -666,19 +672,12 @@ fn memory_with_1_byte_pages_stays_below_u32_max_bytes() -> Result<(), Error> {
 #[test]
 #[cfg_attr(not(feature = "wat"), ignore)]
 fn memory_with_1_byte_pages_of_u32_max_bytes_fails_to_instantiate() -> Result<(), Error> {
-    let mut config = Config::default();
-    config.wasm_custom_page_sizes(true);
-    let engine = Engine::new(&config);
-    let mut store = Store::new(
-        &engine,
-        GrowRecorder {
-            allow: true,
-            ..GrowRecorder::default()
-        },
-    );
-    store.limiter(|recorder| recorder);
-    let module = Module::new(&engine, r#"(module (memory 0xFFFF_FFFF (pagesize 1)))"#)?;
-    let error = Linker::new(&engine)
+    let mut store = grow_recorder_store();
+    let module = Module::new(
+        store.engine(),
+        r#"(module (memory 0xFFFF_FFFF (pagesize 1)))"#,
+    )?;
+    let error = Linker::new(store.engine())
         .instantiate_and_start(&mut store, &module)
         .unwrap_err();
     assert!(matches!(
