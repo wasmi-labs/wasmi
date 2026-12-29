@@ -31,8 +31,8 @@ pub struct Error {
     ///
     /// # Note
     ///
-    /// Points to the `static` of [`static_trap_kind`] for [`ErrorKind::TrapCode`]
-    /// so that traps do not allocate, and to an owned `Box<ErrorKind>` otherwise.
+    /// Points to a static error kind for traps and translation allocation failures.
+    /// All other kinds are stored in an owned `Box<ErrorKind>`.
     kind: NonNull<ErrorKind>,
 }
 
@@ -64,6 +64,10 @@ fn static_trap_kind(code: TrapCode) -> &'static ErrorKind {
     }
     wasmi_core::for_each_trap_code!(static_trap_kinds)
 }
+
+/// The error kind for a translation allocation failure.
+static TRANSLATION_OUT_OF_MEMORY: ErrorKind =
+    ErrorKind::Translation(TranslationError::OutOfSystemMemory);
 
 impl Drop for Error {
     fn drop(&mut self) {
@@ -99,6 +103,14 @@ fn trap_code_errors_do_not_allocate() {
 }
 
 #[test]
+fn translation_out_of_memory_does_not_allocate() {
+    let mut error = Error::from(TranslationError::OutOfSystemMemory);
+    assert!(ptr::eq(error.kind(), &TRANSLATION_OUT_OF_MEMORY));
+    assert!(error.downcast_mut::<HostErrorStub>().is_none());
+    assert!(error.downcast::<HostErrorStub>().is_none());
+}
+
+#[test]
 fn host_errors_downcast() {
     let mut error = Error::host(HostErrorStub(42));
     assert_eq!(error.downcast_ref::<HostErrorStub>().map(|e| e.0), Some(42));
@@ -124,23 +136,32 @@ impl Display for HostErrorStub {
 impl Error {
     /// Creates a new [`Error`] from the [`ErrorKind`].
     ///
-    /// [`Error::from_kind`] never boxes an [`ErrorKind::TrapCode`].
+    /// Traps and translation allocation failures use static error kinds.
     fn from_kind(kind: ErrorKind) -> Self {
         let kind = match kind {
             ErrorKind::TrapCode(code) => NonNull::from(static_trap_kind(code)),
+            ErrorKind::Translation(TranslationError::OutOfSystemMemory) => {
+                NonNull::from(&TRANSLATION_OUT_OF_MEMORY)
+            }
             // SAFETY: `Box::into_raw` never returns a null pointer.
             kind => unsafe { NonNull::new_unchecked(Box::into_raw(Box::new(kind))) },
         };
         Self { kind }
     }
 
-    /// Returns `true` if `self.kind` points to a `static` of [`static_trap_kind`].
+    /// Returns `true` if `self.kind` points to a static error kind.
     fn is_static(&self) -> bool {
-        let ErrorKind::TrapCode(code) = self.kind() else {
-            return false;
-        };
-        debug_assert!(ptr::eq(self.kind(), static_trap_kind(*code)));
-        true
+        match self.kind() {
+            ErrorKind::TrapCode(code) => {
+                debug_assert!(ptr::eq(self.kind(), static_trap_kind(*code)));
+                true
+            }
+            ErrorKind::Translation(TranslationError::OutOfSystemMemory) => {
+                debug_assert!(ptr::eq(self.kind(), &TRANSLATION_OUT_OF_MEMORY));
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Returns an exclusive reference to the owned [`ErrorKind`] if `self` is not `static`.
